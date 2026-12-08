@@ -80,12 +80,17 @@ void OutputEngine::stop() {
   vcam_.close();
 }
 
+bool OutputEngine::updateCamera() {
+  if (receiver_->latestFrame(cameraFrame_))
+    bgraToBgr24Fit(cameraFrame_.data.data(), cameraFrame_.width, cameraFrame_.height, cameraFrame_.stride,
+                   cameraBgr_.data(), kOutputWidth, kOutputHeight);
+  return receiver_->msSinceLastVideo() < kCameraLostMs;
+}
+
 void OutputEngine::renderSource(LiveSource source, std::vector<uint8_t>& out) {
   switch (source) {
     case LiveSource::Camera:
-      if (receiver_->latestFrame(cameraFrame_))
-        bgraToBgr24Fit(cameraFrame_.data.data(), cameraFrame_.width, cameraFrame_.height, cameraFrame_.stride,
-                       cameraBgr_.data(), kOutputWidth, kOutputHeight);
+      updateCamera();
       std::memcpy(out.data(), cameraBgr_.data(), out.size());
       break;
     case LiveSource::Sacrament:
@@ -140,6 +145,17 @@ void OutputEngine::run() {
       emit previewReady(full.scaled(640, 360, Qt::IgnoreAspectRatio, Qt::FastTransformation)
                             .convertToFormat(QImage::Format_RGB32));
       zoomConnected_ = vcam_.isConnected();
+
+      // Camera preview: same picture as the program when the camera is on air, otherwise the
+      // camera's live picture off air. Black when the camera has stopped, never a frozen frame.
+      QImage cam(480, 270, QImage::Format_RGB32);
+      if (updateCamera()) {
+        const QImage full(cameraBgr_.data(), kOutputWidth, kOutputHeight, kOutputWidth * 3, QImage::Format_BGR888);
+        cam = full.scaled(480, 270, Qt::IgnoreAspectRatio, Qt::FastTransformation).convertToFormat(QImage::Format_RGB32);
+      } else {
+        cam.fill(Qt::black);
+      }
+      emit cameraPreviewReady(cam);
     }
 
     next += period;

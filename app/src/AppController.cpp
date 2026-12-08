@@ -163,6 +163,11 @@ void AppController::attachPreview(PreviewItem* item) {
   if (item) connect(engine_, &OutputEngine::previewReady, item, &PreviewItem::setImage, Qt::QueuedConnection);
 }
 
+void AppController::attachCameraPreview(PreviewItem* item) {
+  if (item)
+    connect(engine_, &OutputEngine::cameraPreviewReady, item, &PreviewItem::setImage, Qt::QueuedConnection);
+}
+
 void AppController::onLiveSourceChanged(int source) {
   onAir_ = static_cast<LiveSource>(source);
   // The mixer applies the plan's audio rules: camera audio only while the camera is on air,

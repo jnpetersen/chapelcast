@@ -47,6 +47,7 @@ under *Sacrament video (test)*. The status under it should say **Ready: video.mp
 | S3 | Let it run past the end of the video | It loops seamlessly | |
 | S4 | Press **Camera** | The picture crossfades back. The video's audio fades out over about 2 s, and chapel audio returns. | |
 | S5 | Press **Mute** during the sacrament video | Silence. Press again and the video audio returns. | |
+| S5b | During the sacrament, press a preset | The **camera preview** (top right, "NOT on Zoom") shows the camera moving. Zoom keeps showing the sacrament video. | |
 | S6 | Try **Crossfade (ms)** at 500 and 1000 | Choose the one that feels right for Sundays | |
 
 ## Presets

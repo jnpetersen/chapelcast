@@ -44,6 +44,9 @@ are available. The app has no hidden passwords.
 See the mockup: https://claude.ai/artifact/RxRh5PD7d4L1NRfBTT31Cj
 
 - A large "What Zoom sees" preview with a red LIVE frame. The frame turns amber during the sacrament.
+- **Camera preview while off air:** during the sacrament (or the stand-by screen), a smaller live view of
+  the chapel camera, clearly labelled *not on Zoom*, so the volunteer can recall a preset and check the
+  shot before pressing Camera. It shows black, never a frozen frame, if the camera has stopped.
 - Big **Camera**, **Sacrament** and **Mute** buttons, with labels only and no subtitles. There are no confirmation prompts.
 - **Preset buttons** show only the STS's labels. The preset numbers are hidden.
 - An audio meter shows what Zoom is hearing.

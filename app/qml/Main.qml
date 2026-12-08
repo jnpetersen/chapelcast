@@ -31,12 +31,11 @@ ApplicationWindow {
         property string value
         property bool good: true
         spacing: 10
-        Rectangle { width: 10; height: 10; radius: 5; color: good ? win.ok : win.warn; Layout.alignment: Qt.AlignTop; Layout.topMargin: 5 }
-        ColumnLayout {
-            spacing: 2
-            Layout.fillWidth: true
-            Label { text: label; color: win.muted; font.pixelSize: 12 }
-            Label { text: value; color: win.text; font.pixelSize: 14; wrapMode: Text.Wrap; Layout.fillWidth: true }
+        Rectangle { width: 9; height: 9; radius: 5; color: good ? win.ok : win.warn; Layout.alignment: Qt.AlignTop; Layout.topMargin: 5 }
+        Label {
+            text: "<span style='color:#9AA5B1'>" + label + ":</span> " + value
+            textFormat: Text.StyledText
+            color: win.text; font.pixelSize: 13; wrapMode: Text.Wrap; Layout.fillWidth: true
         }
     }
 
@@ -99,7 +98,7 @@ ApplicationWindow {
                 Layout.topMargin: 4
                 BigButton {
                     text: "Camera"
-                    implicitWidth: 346
+                    implicitWidth: 226
                     implicitHeight: 72
                     font.pixelSize: 24
                     fill: app.requested === "camera" ? "#3A1C1F" : win.panel
@@ -108,12 +107,21 @@ ApplicationWindow {
                 }
                 BigButton {
                     text: "Sacrament"
-                    implicitWidth: 346
+                    implicitWidth: 226
                     implicitHeight: 72
                     font.pixelSize: 24
                     fill: app.requested === "sacrament" ? win.sacrament : win.panel
                     edge: app.requested === "sacrament" ? win.sacrament : win.border
                     onClicked: app.goSacrament()
+                }
+                BigButton {
+                    text: app.muted ? "Muted" : "Mute"
+                    implicitWidth: 226
+                    implicitHeight: 72
+                    font.pixelSize: 24
+                    fill: app.muted ? win.live : win.panel
+                    edge: app.muted ? "#FF8A8E" : win.border
+                    onClicked: app.toggleMute()
                 }
             }
 
@@ -163,9 +171,38 @@ ApplicationWindow {
         }
 
         ColumnLayout {
-            spacing: 14
+            spacing: 10
             Layout.fillWidth: true
             Layout.alignment: Qt.AlignTop
+
+            Label {
+                readonly property bool onZoom: app.onAir === "camera"
+                text: onZoom ? "Camera \u2013 on Zoom now" : "Camera \u2013 NOT on Zoom: check the shot before pressing Camera"
+                color: onZoom ? win.muted : win.warn
+                font.pixelSize: 13; font.bold: true
+                wrapMode: Text.Wrap
+                Layout.fillWidth: true
+            }
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.preferredHeight: width * 9 / 16
+                color: "black"
+                radius: 6
+                border.width: 3
+                border.color: app.onAir === "camera" ? win.live : win.ok
+                PreviewItem {
+                    id: cameraPreview
+                    anchors.fill: parent
+                    anchors.margins: 3
+                    Component.onCompleted: app.attachCameraPreview(cameraPreview)
+                }
+                Label {
+                    anchors.centerIn: parent
+                    visible: !app.cameraStatus.startsWith("Receiving")
+                    text: app.currentSource === "" ? "No camera selected" : "No picture from the camera"
+                    color: win.muted; font.pixelSize: 14
+                }
+            }
 
             Label { text: "Camera (NDI source)"; color: win.muted; font.pixelSize: 13; font.bold: true }
             RowLayout {
@@ -186,14 +223,6 @@ ApplicationWindow {
                     enabled: sourceBox.count > 0
                     onClicked: app.connectSource(sourceBox.currentText)
                 }
-            }
-
-            BigButton {
-                Layout.fillWidth: true
-                text: app.muted ? "Muted" : "Mute"
-                fill: app.muted ? win.live : win.panel
-                edge: app.muted ? "#FF8A8E" : win.border
-                onClicked: app.toggleMute()
             }
 
             Rectangle {
@@ -257,12 +286,12 @@ ApplicationWindow {
                     id: statusCol
                     anchors.fill: parent
                     anchors.margins: 12
-                    spacing: 10
+                    spacing: 6
                     StatusRow { label: "NDI"; value: app.ndiStatus; good: app.ndiStatus.startsWith("NDI runtime") }
                     StatusRow { label: "Camera"; value: app.cameraStatus; good: app.cameraStatus.startsWith("Receiving") }
-                    StatusRow { label: "ChapelCast Camera (virtual webcam)"; value: app.vcamStatus; good: app.vcamStatus === "Ready" }
+                    StatusRow { label: "ChapelCast Camera"; value: app.vcamStatus; good: app.vcamStatus === "Ready" }
                     StatusRow { label: "Zoom"; value: app.zoomStatus; good: app.zoomStatus.startsWith("An app") }
-                    StatusRow { label: "Microphone (VB-CABLE)"; value: app.audioStatus; good: app.vbCableOk }
+                    StatusRow { label: "Microphone"; value: app.audioStatus; good: app.vbCableOk }
                 }
             }
 

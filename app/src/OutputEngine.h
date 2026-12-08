@@ -46,12 +46,16 @@ class OutputEngine : public QObject {
  signals:
   // Queued to the UI thread.
   void previewReady(const QImage& image);
+  // The selected camera's own picture, whether or not it is on air (black if it has stopped), so
+  // the operator can check the shot during the sacrament before switching back.
+  void cameraPreviewReady(const QImage& image);
   void liveSourceChanged(int source);  // chapelcast::LiveSource as int: what is (fading) on air
 
  private:
   void run();
   static std::vector<uint8_t> renderSlate(const QString& text, const QColor& background);
   void renderSource(chapelcast::LiveSource source, std::vector<uint8_t>& out);
+  bool updateCamera();  // pulls the newest camera frame into cameraBgr_; returns false if stale
 
   NdiReceiver* receiver_;
   MediaSource* media_;

@@ -88,6 +88,7 @@ class AppController : public QObject {
   Q_INVOKABLE bool recallPresetButton(int index);
   Q_INVOKABLE void setSacramentFileUrl(const QUrl& url);
   Q_INVOKABLE void attachPreview(PreviewItem* item);
+  Q_INVOKABLE void attachCameraPreview(PreviewItem* item);
   Q_INVOKABLE void openLogFolder();
   Q_INVOKABLE void restartAudio();
 
