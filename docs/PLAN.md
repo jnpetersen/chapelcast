@@ -3,7 +3,7 @@
 ChapelCast is a free, open-source Windows app for wards of The Church of Jesus Christ
 of Latter-day Saints. Volunteers use it to run sacrament-meeting Zoom broadcasts.
 It feeds an NDI chapel camera into Zoom and switches to a sacrament screen with
-hymns at the press of one button. A companion web service lets Stake Technology
+images or a ward video at the press of one button. A companion web service lets Stake Technology
 Specialists (STSs) manage the settings for every ward in their stake.
 
 *ChapelCast is not an official product of the Church.*
@@ -31,7 +31,7 @@ Specialists (STSs) manage the settings for every ward in their stake.
   They choose the ward's sacrament background from the STS's approved list.
 - **STS:** signs in to the web admin site with **email, password, and an emailed code** whenever
   they sign in on a new device. Manages buildings, chapels, cameras, presets, wards, backgrounds,
-  hymn packs and the dashboard. The STS can invite other STSs or assistants to the stake.
+  the sacrament image and video library and the dashboard. The STS can invite other STSs or assistants to the stake.
   Setting presets (moving the camera and saving 30–38) requires STS sign-in.
 - **Site owner (you):** approves new stakes after manually checking the
   **Stake Unit ID** that the person enters when signing up.
@@ -147,7 +147,7 @@ Stake ─┬─ Building ─┬─ Chapel A ── Camera (NDI source name, pres
 | Stack | Docker Compose running the **Node/TypeScript** API (Hono or Fastify) and the **PostgreSQL** database used only by this app |
 | Admin website | A small web app served by the same service |
 | Email | Resend (free plan) for STS sign-in codes and invitations |
-| Storage | Uploaded images and hymn packs on server storage, with nightly backups |
+| Storage | Uploaded sacrament images on server storage, with nightly backups (no video uploads in v1) |
 | Deploy | GitHub Actions publishes the server image to GHCR. On the server: `docker compose pull && docker compose up -d` |
 | Secrets | A `.env` file on the server only, never in the repository |
 
@@ -173,7 +173,7 @@ They are visible only to that stake's STSs and are **deleted after 90 days**. Th
 1. **Video and audio pipeline:** NDI discovery, then the P200 image appears in "ChapelCast Camera" in Zoom, with audio through VB-CABLE.
 2. **Ward operator screen:** the mockup screen working with a local image and MP3s, including fades, mute,
    "We'll be right back" and presets.
-3. **Server and admin website:** sign-up and approval, buildings, chapels, wards, backgrounds, hymn packs, the stake code and the dashboard.
+3. **Server and admin website:** sign-up and approval, buildings, chapels, wards, the sacrament image and video library, the stake code and the dashboard.
 4. **Connect the app to the server:** first-run wizard, settings sync and check-ins.
 5. **Installer and auto-update**, then a **pilot in one ward**.
 
