@@ -70,6 +70,11 @@ void MediaSource::setFile(const QString& path) {
     frame_.data.clear();  // keep seq increasing so consumers never mistake a new frame for an old one
   }
   player_->stop();
+  if (path.isEmpty()) {
+    player_->setSource(QUrl());
+    setStatus(QString());
+    return;
+  }
   if (!fileExists()) {
     player_->setSource(QUrl());
     setStatus(QStringLiteral("File not found: %1").arg(path));
@@ -82,6 +87,13 @@ void MediaSource::setFile(const QString& path) {
 void MediaSource::play() {
   if (!fileExists()) return;
   if (audio_) audio_->clear();
+  player_->play();
+}
+
+void MediaSource::restart() {
+  if (!fileExists()) return;
+  if (audio_) audio_->clear();
+  player_->setPosition(0);
   player_->play();
 }
 

@@ -2,6 +2,7 @@
 #include <chapelcast/Audio.h>
 #include <chapelcast/Mixer.h>
 #include <chapelcast/Presets.h>
+#include <chapelcast/Slideshow.h>
 #include <chapelcast/VideoConvert.h>
 
 #include <cmath>
@@ -236,7 +237,35 @@ static void testInterleavedToStereo() {
   CHECK(out.size() == 480 * 2);
 }
 
+static void testSlideshow() {
+  // One image: never fades.
+  auto p = slideAt(999999, 1, 20000, 2000);
+  CHECK(p.index == 0 && p.next == 0 && p.blend == 0.0f);
+  // Three images, 20 s each, 2 s fade at the end of each hold.
+  p = slideAt(0, 3, 20000, 2000);
+  CHECK(p.index == 0 && p.next == 0);
+  p = slideAt(17999, 3, 20000, 2000);
+  CHECK(p.index == 0 && p.next == 0);
+  p = slideAt(19000, 3, 20000, 2000);
+  CHECK(p.index == 0 && p.next == 1);
+  CHECK_NEAR(p.blend, 0.5f, 1e-6f);
+  p = slideAt(20000, 3, 20000, 2000);
+  CHECK(p.index == 1 && p.next == 1 && p.blend == 0.0f);
+  p = slideAt(59000, 3, 20000, 2000);  // last image fades back to the first
+  CHECK(p.index == 2 && p.next == 0);
+  p = slideAt(60000 + 5000, 3, 20000, 2000);  // looped
+  CHECK(p.index == 0 && p.next == 0);
+  // Fade longer than hold is clamped; no fade means hard cuts.
+  p = slideAt(500, 2, 1000, 5000);
+  CHECK(p.index == 0 && p.next == 1);
+  p = slideAt(999, 2, 1000, 0);
+  CHECK(p.index == 0 && p.next == 0);
+  CHECK(slideAt(-5, 2, 1000, 100).index == 0);
+  CHECK(slideAt(100, 0, 1000, 100).index == 0);
+}
+
 int main() {
+  testSlideshow();
   testBlend();
   testPresets();
   testMixer();

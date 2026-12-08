@@ -1,19 +1,18 @@
-// Milestone 1 test screen: prove camera -> ChapelCast Camera -> Zoom, with audio via VB-CABLE.
-// This is a diagnostic screen for the STS/tester, not the volunteer screen (that comes in milestone 2).
+// The volunteer screen: what Zoom sees, Camera / Sacrament / Mute, the camera presets, and a camera check
+// while the sacrament screen is on. Everything technical lives in the Status window.
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import QtQuick.Dialogs
 import ChapelCast
 
 ApplicationWindow {
     id: win
-    width: 1180
-    height: 860
-    minimumWidth: 1000
-    minimumHeight: 800
+    width: 1280
+    height: 800
+    minimumWidth: 1120
+    minimumHeight: 720
     visible: true
-    title: "ChapelCast " + app.version + " – Milestone 1 test build"
+    title: "ChapelCast" + (app.wardName !== "" ? " – " + app.wardName : "")
     color: "#0F1419"
 
     readonly property color panel: "#1A2129"
@@ -26,38 +25,109 @@ ApplicationWindow {
     readonly property color sacrament: "#F5A524"
     readonly property color airColor: app.onAir === "camera" ? live : app.onAir === "sacrament" ? sacrament : "#6B7785"
 
-    component StatusRow: RowLayout {
-        property string label
-        property string value
-        property bool good: true
-        spacing: 10
-        Rectangle { width: 9; height: 9; radius: 5; color: good ? win.ok : win.warn; Layout.alignment: Qt.AlignTop; Layout.topMargin: 5 }
-        Label {
-            text: "<span style='color:#9AA5B1'>" + label + ":</span> " + value
-            textFormat: Text.StyledText
-            color: win.text; font.pixelSize: 13; wrapMode: Text.Wrap; Layout.fillWidth: true
-        }
+    // The most important problem, if any. Shown as a banner over the top bar so nothing below moves.
+    readonly property var banner: {
+        if (app.requested === "camera" && app.onAir === "standby")
+            return { level: "bad", text: "Camera lost – Zoom is showing “We’ll be right back”. Check the camera’s power and network cable; it will come back by itself." }
+        if (!app.vcamOk)
+            return { level: "bad", text: "ChapelCast Camera is not installed, so Zoom can’t see anything. Ask your stake technology specialist." }
+        if (!app.vbCableOk)
+            return { level: "bad", text: "VB-CABLE was not found, so Zoom can’t hear ChapelCast. Ask your stake technology specialist." }
+        if (app.configError !== "")
+            return { level: "warn", text: app.configError }
+        if (app.sacramentWarning !== "")
+            return { level: "warn", text: app.sacramentWarning }
+        return null
     }
+
+    function showStatus() { statusWindow.show(); statusWindow.raise(); statusWindow.requestActivate() }
 
     component BigButton: Button {
         id: bb
         property color fill: win.panel
         property color edge: win.border
-        implicitHeight: 64
-        font.pixelSize: 20
+        property color label: "white"
+        implicitHeight: 76
+        font.pixelSize: 24
         font.bold: true
-        contentItem: Label { text: bb.text; font: bb.font; color: "white"; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+        contentItem: Label {
+            text: bb.text; font: bb.font; color: bb.enabled ? bb.label : "#5C6670"
+            horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+            elide: Text.ElideRight
+        }
         background: Rectangle { radius: 10; color: bb.down ? Qt.darker(bb.fill, 1.3) : bb.fill; border.color: bb.edge; border.width: 3 }
     }
 
+    component SmallButton: Button {
+        id: sb
+        implicitHeight: 34
+        font.pixelSize: 13
+        contentItem: Label { text: sb.text; font: sb.font; color: win.text; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+        background: Rectangle { radius: 6; color: sb.down ? "#26303A" : "transparent"; border.color: win.border; border.width: 1 }
+    }
+
+    component Dot: RowLayout {
+        property string label
+        property bool good: true
+        spacing: 6
+        Rectangle { width: 8; height: 8; radius: 4; color: good ? win.ok : win.live }
+        Label { text: label; color: win.muted; font.pixelSize: 12 }
+    }
+
+    // ---- top bar (the banner sits on top of it) ----------------------------------------------
+    Rectangle {
+        id: topBar
+        anchors { left: parent.left; right: parent.right; top: parent.top }
+        height: 56
+        color: win.panel
+        RowLayout {
+            id: topBarRow
+            anchors.fill: parent
+            anchors.leftMargin: 20
+            anchors.rightMargin: 14
+            spacing: 12
+            Label { text: "ChapelCast"; color: win.text; font.pixelSize: 18; font.bold: true }
+            Label {
+                text: [app.wardName, app.buildingName].filter(function (s) { return s !== "" }).join(" · ")
+                color: win.muted; font.pixelSize: 14
+                elide: Text.ElideRight
+                Layout.fillWidth: true
+            }
+            SmallButton { id: sacramentButton; text: "Sacrament screen…"; onClicked: sacramentPanel.openPanel() }
+            SmallButton { text: "Status"; onClicked: win.showStatus() }
+        }
+        // Covers the name area only, so the two buttons stay usable.
+        Rectangle {
+            anchors { left: parent.left; top: parent.top; bottom: parent.bottom }
+            width: topBarRow.x + sacramentButton.x - 12
+            visible: win.banner !== null
+            color: win.banner && win.banner.level === "bad" ? win.live : win.warn
+            Label {
+                anchors.fill: parent
+                anchors.leftMargin: 20
+                anchors.rightMargin: 20
+                text: win.banner ? win.banner.text : ""
+                color: win.banner && win.banner.level === "bad" ? "white" : "#1A1206"
+                font.pixelSize: 15; font.bold: true
+                verticalAlignment: Text.AlignVCenter
+                wrapMode: Text.Wrap
+                maximumLineCount: 2
+                elide: Text.ElideRight
+            }
+            MouseArea { anchors.fill: parent; onClicked: win.showStatus() }
+        }
+    }
+
+    // ---- main area ---------------------------------------------------------------------------
     RowLayout {
-        anchors.fill: parent
-        anchors.margins: 20
+        anchors { left: parent.left; right: parent.right; top: topBar.bottom; bottom: statusBar.top; margins: 20 }
         spacing: 24
 
+        // What Zoom sees + presets
         ColumnLayout {
-            spacing: 12
-            Layout.alignment: Qt.AlignTop
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            spacing: 10
 
             RowLayout {
                 spacing: 10
@@ -69,7 +139,7 @@ ApplicationWindow {
                     Label {
                         id: liveLabel
                         anchors.centerIn: parent
-                        text: app.onAir === "camera" ? "LIVE · CAMERA" : app.onAir === "sacrament" ? "LIVE · SACRAMENT" : "STAND-BY SCREEN"
+                        text: app.onAir === "camera" ? "ON ZOOM · CAMERA" : app.onAir === "sacrament" ? "ON ZOOM · SACRAMENT" : "ON ZOOM · BE RIGHT BACK"
                         color: app.onAir === "sacrament" ? "#1A1206" : "white"
                         font.bold: true
                         font.pixelSize: 12
@@ -78,151 +148,83 @@ ApplicationWindow {
                 Label { text: "What Zoom sees"; color: win.muted; font.pixelSize: 13; font.bold: true }
             }
 
-            Rectangle {
-                implicitWidth: 704
-                implicitHeight: 396
-                color: "black"
-                radius: 8
-                border.color: win.airColor
-                border.width: 4
-                PreviewItem {
-                    id: preview
-                    anchors.fill: parent
-                    anchors.margins: 4
-                    Component.onCompleted: app.attachPreview(preview)
-                }
-            }
-
-            RowLayout {
-                spacing: 12
-                Layout.topMargin: 4
-                BigButton {
-                    text: "Camera"
-                    implicitWidth: 226
-                    implicitHeight: 72
-                    font.pixelSize: 24
-                    fill: app.requested === "camera" ? "#3A1C1F" : win.panel
-                    edge: app.requested === "camera" ? win.live : win.border
-                    onClicked: app.goCamera()
-                }
-                BigButton {
-                    text: "Sacrament"
-                    implicitWidth: 226
-                    implicitHeight: 72
-                    font.pixelSize: 24
-                    fill: app.requested === "sacrament" ? win.sacrament : win.panel
-                    edge: app.requested === "sacrament" ? win.sacrament : win.border
-                    onClicked: app.goSacrament()
-                }
-                BigButton {
-                    text: app.muted ? "Muted" : "Mute"
-                    implicitWidth: 226
-                    implicitHeight: 72
-                    font.pixelSize: 24
-                    fill: app.muted ? win.live : win.panel
-                    edge: app.muted ? "#FF8A8E" : win.border
-                    onClicked: app.toggleMute()
-                }
-            }
-
-            RowLayout {
-                spacing: 10
-                Layout.topMargin: 6
-                Label { text: "Camera presets"; color: win.muted; font.pixelSize: 13; font.bold: true }
-                Item { Layout.fillWidth: true }
-                Label { text: "First button sends"; color: win.muted; font.pixelSize: 12 }
-                SpinBox {
-                    from: 0; to: 91
-                    value: app.presetFirst
-                    editable: true
-                    implicitWidth: 110
-                    onValueModified: app.presetFirst = value
-                }
-                CheckBox {
-                    text: "Camera counts from 0"
-                    checked: app.presetFromZero
-                    onToggled: app.presetFromZero = checked
-                    contentItem: Label { text: parent.text; color: win.muted; font.pixelSize: 12; leftPadding: parent.indicator.width + 6; verticalAlignment: Text.AlignVCenter }
-                }
-            }
-            GridLayout {
-                columns: 9
-                columnSpacing: 8
-                Repeater {
-                    model: 9
-                    delegate: BigButton {
-                        required property int index
-                        text: String(app.presetFirst + index)
-                        implicitWidth: 70
-                        implicitHeight: 52
-                        font.pixelSize: 17
-                        enabled: app.currentSource !== ""
-                        onClicked: app.recallPresetButton(index)
-                        ToolTip.visible: hovered
-                        ToolTip.text: "Sends NDI preset " + app.presetNumber(index)
+            Item {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                Rectangle {
+                    // largest 16:9 box that fits
+                    width: Math.min(parent.width, parent.height * 16 / 9)
+                    height: width * 9 / 16
+                    color: "black"
+                    radius: 8
+                    border.color: win.airColor
+                    border.width: 4
+                    PreviewItem {
+                        id: preview
+                        anchors.fill: parent
+                        anchors.margins: 4
+                        Component.onCompleted: app.attachPreview(preview)
                     }
                 }
             }
+
             Label {
-                text: (app.ptzSupported ? "This camera reports PTZ support." : "Camera has not reported PTZ support yet (presets are sent anyway).")
-                      + (app.presetFromZero ? "  Buttons send one less than shown." : "")
-                color: win.muted; font.pixelSize: 12
+                text: "Camera presets"
+                color: win.muted; font.pixelSize: 13; font.bold: true
+                visible: app.presets.length > 0
+            }
+            GridLayout {
+                Layout.fillWidth: true
+                columns: 5
+                columnSpacing: 10
+                rowSpacing: 10
+                visible: app.presets.length > 0
+                Repeater {
+                    model: app.presets
+                    delegate: BigButton {
+                        required property var modelData
+                        required property int index
+                        text: modelData.label
+                        Layout.fillWidth: true
+                        Layout.preferredWidth: 1
+                        implicitHeight: 56
+                        font.pixelSize: 17
+                        enabled: app.currentSource !== ""
+                        onClicked: app.recallPreset(index)
+                    }
+                }
             }
         }
 
+        // Controls + camera check
         ColumnLayout {
-            spacing: 10
-            Layout.fillWidth: true
-            Layout.alignment: Qt.AlignTop
+            Layout.preferredWidth: 360
+            Layout.maximumWidth: 360
+            Layout.fillHeight: true
+            spacing: 12
 
-            Label {
-                readonly property bool onZoom: app.onAir === "camera"
-                text: onZoom ? "Camera \u2013 on Zoom now" : "Camera \u2013 NOT on Zoom: check the shot before pressing Camera"
-                color: onZoom ? win.muted : win.warn
-                font.pixelSize: 13; font.bold: true
-                wrapMode: Text.Wrap
+            BigButton {
+                text: "Camera"
                 Layout.fillWidth: true
+                fill: app.requested === "camera" ? "#3A1C1F" : win.panel
+                edge: app.requested === "camera" ? win.live : win.border
+                onClicked: app.goCamera()
             }
-            Rectangle {
+            BigButton {
+                text: "Sacrament"
                 Layout.fillWidth: true
-                Layout.preferredHeight: width * 9 / 16
-                color: "black"
-                radius: 6
-                border.width: 3
-                border.color: app.onAir === "camera" ? win.live : win.ok
-                PreviewItem {
-                    id: cameraPreview
-                    anchors.fill: parent
-                    anchors.margins: 3
-                    Component.onCompleted: app.attachCameraPreview(cameraPreview)
-                }
-                Label {
-                    anchors.centerIn: parent
-                    visible: !app.cameraStatus.startsWith("Receiving")
-                    text: app.currentSource === "" ? "No camera selected" : "No picture from the camera"
-                    color: win.muted; font.pixelSize: 14
-                }
+                fill: app.requested === "sacrament" ? win.sacrament : win.panel
+                edge: app.requested === "sacrament" ? win.sacrament : win.border
+                label: app.requested === "sacrament" ? "#1A1206" : "white"
+                onClicked: app.goSacrament()
             }
-
-            Label { text: "Camera (NDI source)"; color: win.muted; font.pixelSize: 13; font.bold: true }
-            RowLayout {
-                spacing: 8
+            BigButton {
+                text: app.muted ? "Muted – tap to unmute" : "Mute"
                 Layout.fillWidth: true
-                ComboBox {
-                    id: sourceBox
-                    model: app.sources
-                    Layout.fillWidth: true
-                    implicitHeight: 44
-                    displayText: count === 0 ? "Searching for NDI cameras…" : currentText
-                }
-                BigButton {
-                    text: "Connect"
-                    implicitHeight: 44
-                    implicitWidth: 110
-                    font.pixelSize: 16
-                    enabled: sourceBox.count > 0
-                    onClicked: app.connectSource(sourceBox.currentText)
-                }
+                font.pixelSize: app.muted ? 20 : 24
+                fill: app.muted ? win.live : win.panel
+                edge: app.muted ? "#FF8A8E" : win.border
+                onClicked: app.toggleMute()
             }
 
             Rectangle {
@@ -234,7 +236,7 @@ ApplicationWindow {
                     anchors.fill: parent
                     anchors.margins: 10
                     spacing: 6
-                    Label { text: "Zoom hears"; color: win.muted; font.pixelSize: 12 }
+                    Label { text: app.muted ? "Zoom hears nothing (muted)" : "Zoom hears"; color: app.muted ? win.live : win.muted; font.pixelSize: 12 }
                     Rectangle {
                         Layout.fillWidth: true
                         implicitHeight: 12
@@ -250,63 +252,72 @@ ApplicationWindow {
                 }
             }
 
-            Label { text: "Sacrament video (test)"; color: win.muted; font.pixelSize: 13; font.bold: true }
-            RowLayout {
-                spacing: 8
+            Item { Layout.fillHeight: true; Layout.minimumHeight: 4 }
+
+            // Camera check: only while the camera is not on Zoom, so volunteers can fix the shot first.
+            ColumnLayout {
                 Layout.fillWidth: true
-                TextField {
-                    id: fileField
+                spacing: 6
+                visible: app.onAir !== "camera"
+                Label {
+                    text: "Camera check – not on Zoom"
+                    color: win.warn; font.pixelSize: 13; font.bold: true
+                }
+                Rectangle {
                     Layout.fillWidth: true
-                    implicitHeight: 40
-                    text: app.sacramentFile
-                    onEditingFinished: if (text !== app.sacramentFile) app.sacramentFile = text
+                    Layout.preferredHeight: width * 9 / 16
+                    color: "black"
+                    radius: 6
+                    border.width: 3
+                    border.color: win.ok
+                    PreviewItem {
+                        id: cameraPreview
+                        anchors.fill: parent
+                        anchors.margins: 3
+                        Component.onCompleted: app.attachCameraPreview(cameraPreview)
+                    }
+                    Label {
+                        anchors.centerIn: parent
+                        visible: !app.cameraReceiving
+                        text: app.currentSource === "" ? "No camera yet" : "No picture from the camera"
+                        color: win.muted; font.pixelSize: 14
+                    }
                 }
-                Button { text: "Choose\u2026"; implicitHeight: 40; onClicked: fileDialog.open() }
-            }
-            Label { text: app.sacramentStatus; color: win.muted; font.pixelSize: 12; wrapMode: Text.Wrap; Layout.fillWidth: true }
-            RowLayout {
-                spacing: 8
-                Label { text: "Crossfade (ms)"; color: win.muted; font.pixelSize: 12 }
-                SpinBox {
-                    from: 0; to: 3000; stepSize: 250
-                    value: app.fadeMs
-                    editable: true
-                    implicitWidth: 130
-                    onValueModified: app.fadeMs = value
+                Label {
+                    text: "Use the presets to set the shot, then press Camera."
+                    color: win.muted; font.pixelSize: 12
+                    wrapMode: Text.Wrap
+                    Layout.fillWidth: true
                 }
-                Label { text: "Sacrament audio always fades out over 2 s"; color: win.muted; font.pixelSize: 12 }
-            }
-
-            Rectangle {
-                Layout.fillWidth: true
-                implicitHeight: statusCol.implicitHeight + 24
-                radius: 10
-                color: win.panel
-                ColumnLayout {
-                    id: statusCol
-                    anchors.fill: parent
-                    anchors.margins: 12
-                    spacing: 6
-                    StatusRow { label: "NDI"; value: app.ndiStatus; good: app.ndiStatus.startsWith("NDI runtime") }
-                    StatusRow { label: "Camera"; value: app.cameraStatus; good: app.cameraStatus.startsWith("Receiving") }
-                    StatusRow { label: "ChapelCast Camera"; value: app.vcamStatus; good: app.vcamStatus === "Ready" }
-                    StatusRow { label: "Zoom"; value: app.zoomStatus; good: app.zoomStatus.startsWith("An app") }
-                    StatusRow { label: "Microphone"; value: app.audioStatus; good: app.vbCableOk }
-                }
-            }
-
-            RowLayout {
-                spacing: 8
-                Button { text: "Restart audio"; onClicked: app.restartAudio() }
-                Button { text: "Open log folder"; onClicked: app.openLogFolder() }
             }
         }
     }
 
-    FileDialog {
-        id: fileDialog
-        title: "Choose the sacrament video"
-        nameFilters: ["Videos (*.mp4 *.mov *.m4v *.mkv *.wmv)", "All files (*)"]
-        onAccepted: app.setSacramentFileUrl(selectedFile)
+    // ---- status bar --------------------------------------------------------------------------
+    Rectangle {
+        id: statusBar
+        anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
+        height: 34
+        color: win.panel
+        RowLayout {
+            anchors.fill: parent
+            anchors.leftMargin: 20
+            anchors.rightMargin: 20
+            spacing: 22
+            Dot { label: app.cameraReceiving ? "Camera" : "Camera not connected"; good: app.cameraReceiving }
+            Dot { label: app.zoomConnected ? "Zoom is using ChapelCast Camera" : "Zoom camera not in use"; good: app.vcamOk && app.zoomConnected }
+            Dot { label: "Microphone"; good: app.vbCableOk }
+            Label {
+                text: "Sacrament screen: " + app.sacramentSummary
+                color: win.muted; font.pixelSize: 12
+                elide: Text.ElideRight
+                Layout.fillWidth: true
+            }
+            Label { text: "v" + app.version; color: "#5C6670"; font.pixelSize: 12 }
+        }
+        MouseArea { anchors.fill: parent; onClicked: win.showStatus() }
     }
+
+    StatusWindow { id: statusWindow }
+    SacramentPanel { id: sacramentPanel }
 }

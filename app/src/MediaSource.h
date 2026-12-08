@@ -29,12 +29,13 @@ class MediaSource : public QObject {
   explicit MediaSource(std::shared_ptr<chapelcast::AudioRing> audio, QObject* parent = nullptr);
   ~MediaSource() override;
 
-  // Loads a file (does not start playing). Loops forever once played.
+  // Loads a file (does not start playing). Loops forever once played. Empty path unloads.
   void setFile(const QString& path);
   QString file() const { return path_; }
   bool fileExists() const;
 
   void play();
+  void restart();  // from the beginning
   void pause();
 
   // Same contract as NdiReceiver::latestFrame.

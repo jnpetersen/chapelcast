@@ -8,8 +8,9 @@ with hymns, so the sacrament is never broadcast.
 > **ChapelCast is not an official product of The Church of Jesus Christ of Latter-day Saints.**
 > It is a volunteer project, and it is not affiliated with or endorsed by the Church.
 
-**Status:** milestone 1 of 5 (camera → Zoom pipeline test build). See [`docs/PLAN.md`](docs/PLAN.md)
-and the [milestone 1 test checklist](docs/milestone-1-testing.md).
+**Status:** milestone 2 of 5 (volunteer screen and sacrament screen; settings from a local file until the
+server exists). See [`docs/PLAN.md`](docs/PLAN.md) and the [milestone 2 test checklist](docs/milestone-2-testing.md)
+([milestone 1](docs/milestone-1-testing.md) covers first-time install and Zoom setup).
 
 ## Repository layout
 

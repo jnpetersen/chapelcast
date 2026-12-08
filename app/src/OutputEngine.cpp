@@ -25,17 +25,20 @@ const char* sourceName(LiveSource s) {
 }
 }  // namespace
 
-OutputEngine::OutputEngine(NdiReceiver* receiver, MediaSource* media, QObject* parent)
-    : QObject(parent), receiver_(receiver), media_(media) {
+OutputEngine::OutputEngine(NdiReceiver* receiver, SacramentSource* sacrament, QObject* parent)
+    : QObject(parent), receiver_(receiver), sacrament_(sacrament) {
   const size_t bytes = static_cast<size_t>(kOutputWidth) * kOutputHeight * 3;
   cameraBgr_.assign(bytes, 0);
-  mediaBgr_.assign(bytes, 0);
   from_.assign(bytes, 0);
   to_.assign(bytes, 0);
   program_.assign(bytes, 0);
-  // Placeholder looks until the STS-provided images arrive in milestone 3.
-  standBy_ = renderSlate(QStringLiteral("We’ll be right back"), QColor(0x2A, 0x2F, 0x36));
-  noMedia_ = renderSlate(QStringLiteral("The sacrament is being administered"), QColor(0x1E, 0x2A, 0x3A));
+  standBy_ = renderSlate(QStringLiteral("We\u2019ll be right back"), QColor(0x2A, 0x2F, 0x36));
+}
+
+void OutputEngine::setStandbyText(const QString& text) {
+  auto slate = renderSlate(text, QColor(0x2A, 0x2F, 0x36));
+  std::lock_guard<std::mutex> lock(standByMutex_);
+  standBy_ = std::move(slate);
 }
 
 OutputEngine::~OutputEngine() { stop(); }
@@ -93,19 +96,17 @@ void OutputEngine::renderSource(LiveSource source, std::vector<uint8_t>& out) {
       updateCamera();
       std::memcpy(out.data(), cameraBgr_.data(), out.size());
       break;
-    case LiveSource::Sacrament:
-      if (media_->hasVideo()) {
-        if (media_->latestFrame(mediaFrame_))
-          bgraToBgr24Fit(mediaFrame_.data.data(), mediaFrame_.width, mediaFrame_.height, mediaFrame_.stride,
-                         mediaBgr_.data(), kOutputWidth, kOutputHeight);
-        std::memcpy(out.data(), mediaBgr_.data(), out.size());
-      } else {
-        std::memcpy(out.data(), noMedia_.data(), out.size());
-      }
+    case LiveSource::Sacrament: {
+      const int64_t nowMs = std::chrono::duration_cast<std::chrono::milliseconds>(
+                                std::chrono::steady_clock::now().time_since_epoch()).count();
+      sacrament_->render(nowMs - sacramentStartMs_, out);
       break;
-    case LiveSource::StandBy:
+    }
+    case LiveSource::StandBy: {
+      std::lock_guard<std::mutex> lock(standByMutex_);
       std::memcpy(out.data(), standBy_.data(), out.size());
       break;
+    }
   }
 }
 
@@ -127,6 +128,8 @@ void OutputEngine::run() {
       std::memcpy(from_.data(), program_.data(), program_.size());  // fade from whatever was on air
       current = want;
       fadeStart = clock::now();
+      if (current == LiveSource::Sacrament)
+        sacramentStartMs_ = std::chrono::duration_cast<std::chrono::milliseconds>(fadeStart.time_since_epoch()).count();
       first = false;
       qCInfo(lcVcam) << "on air:" << sourceName(current);
       emit liveSourceChanged(static_cast<int>(current));

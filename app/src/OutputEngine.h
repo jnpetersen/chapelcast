@@ -10,7 +10,7 @@
 //
 // Milestone 1 composes on the CPU. Milestone 2 moves composition to the Qt Quick scene compositor.
 
-#include "MediaSource.h"
+#include "SacramentSource.h"
 #include "NdiReceiver.h"
 #include "VirtualCamera.h"
 
@@ -20,13 +20,14 @@
 #include <QObject>
 
 #include <atomic>
+#include <mutex>
 #include <thread>
 #include <vector>
 
 class OutputEngine : public QObject {
   Q_OBJECT
  public:
-  OutputEngine(NdiReceiver* receiver, MediaSource* media, QObject* parent = nullptr);
+  OutputEngine(NdiReceiver* receiver, SacramentSource* sacrament, QObject* parent = nullptr);
   ~OutputEngine() override;
 
   void start();
@@ -36,6 +37,8 @@ class OutputEngine : public QObject {
   void request(chapelcast::LiveSource source) { requested_ = static_cast<int>(source); }
   chapelcast::LiveSource requested() const { return static_cast<chapelcast::LiveSource>(requested_.load()); }
   void setFadeMs(int ms) { fadeMs_ = ms; }
+  // UI thread: text of the "We'll be right back" screen.
+  void setStandbyText(const QString& text);
 
   QString cameraStatus() const { return vcamStatus_; }
   bool zoomConnected() const { return zoomConnected_; }
@@ -58,7 +61,7 @@ class OutputEngine : public QObject {
   bool updateCamera();  // pulls the newest camera frame into cameraBgr_; returns false if stale
 
   NdiReceiver* receiver_;
-  MediaSource* media_;
+  SacramentSource* sacrament_;
   VirtualCamera vcam_;
   QString vcamStatus_;
   std::atomic<bool> zoomConnected_{false};
@@ -67,11 +70,10 @@ class OutputEngine : public QObject {
 
   // Output-thread state.
   VideoFrame cameraFrame_;
-  VideoFrame mediaFrame_;
   std::vector<uint8_t> cameraBgr_;   // last camera picture, 1920x1080 BGR24
-  std::vector<uint8_t> mediaBgr_;    // last media picture
-  std::vector<uint8_t> standBy_;     // "We'll be right back"
-  std::vector<uint8_t> noMedia_;     // sacrament slate when the video is missing
+  std::mutex standByMutex_;
+  std::vector<uint8_t> standBy_;     // "We'll be right back" (guarded by standByMutex_)
+  int64_t sacramentStartMs_ = 0;     // output-thread clock when the sacrament screen went on air
   std::vector<uint8_t> from_;        // snapshot of the program at the start of a fade
   std::vector<uint8_t> to_;          // the incoming source
   std::vector<uint8_t> program_;     // what is sent

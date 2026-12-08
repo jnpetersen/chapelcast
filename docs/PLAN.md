@@ -123,9 +123,9 @@ Stake ─┬─ Building ─┬─ Chapel A ── Camera (NDI source name, pres
 
 | Area | Choice |
 |---|---|
-| Language and interface | C++20, **Qt 6** (Qt Quick/QML). Scenes are QML, and frames are rendered offscreen. |
+| Language and interface | C++20, **Qt 6** (Qt Quick/QML) for the screens. In v1 the 1080p30 program is composited on the CPU (two sources and a crossfade). A GPU (QML-scene) compositor waits for the Stake edition's overlays and multiple outputs. |
 | NDI | NDI SDK, loaded at runtime from the user-installed **NDI Runtime**, which we do not redistribute |
-| Media decoding | FFmpeg (LGPL build) for MP3s and images |
+| Media decoding | Qt Multimedia (FFmpeg backend in Qt 6.8, LGPL) for videos. Qt's image readers for pictures. |
 | Virtual camera | Our own **DirectShow source filter**, based on softcam (MIT), named "ChapelCast Camera", x64 and x86 |
 | Virtual microphone | Audio output through WASAPI to **VB-CABLE** ("CABLE Input"). Zoom uses "CABLE Output". |
 | Audio engine | Our own small mixer with per-source gain and fades, plus a delay setting to keep audio in sync with video |
@@ -171,8 +171,9 @@ They are visible only to that stake's STSs and are **deleted after 90 days**. Th
 ## 10. Milestones
 
 1. **Video and audio pipeline:** NDI discovery, then the P200 image appears in "ChapelCast Camera" in Zoom, with audio through VB-CABLE.
-2. **Ward operator screen:** the mockup screen working with a local image and MP3s, including fades, mute,
-   "We'll be right back" and presets.
+2. **Ward operator screen:** the mockup screen, with the sacrament screen (picture slideshow or a looped video,
+   chosen by the ward), fades, mute, "We'll be right back", the camera check and labelled presets. Until the
+   server exists, settings and the library come from `Documents\ChapelCast\chapelcast-config.json` and `Media\`.
 3. **Server and admin website:** sign-up and approval, buildings, chapels, wards, the sacrament image and video library, the stake code and the dashboard.
 4. **Connect the app to the server:** first-run wizard, settings sync and check-ins.
 5. **Installer and auto-update**, then a **pilot in one ward**.

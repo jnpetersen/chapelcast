@@ -64,7 +64,7 @@ jobs:
         run: |
           Copy-Item packaging/windows/* dist/ChapelCast/
           Copy-Item LICENSE, NOTICE.md dist/ChapelCast/
-          Copy-Item docs/milestone-1-testing.md dist/ChapelCast/TESTING.md
+          Copy-Item docs/milestone-2-testing.md dist/ChapelCast/TESTING.md
 
       - name: Upload test build
         uses: actions/upload-artifact@v4
