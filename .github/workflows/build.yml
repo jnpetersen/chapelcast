@@ -1,0 +1,73 @@
+name: build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  core-tests:
+    name: Core tests (Linux)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: cmake -S . -B build -DCHAPELCAST_BUILD_APP=OFF -DCMAKE_CXX_FLAGS="-Wall -Wextra -Werror -fsanitize=address,undefined"
+      - name: Build
+        run: cmake --build build -j
+      - name: Test
+        run: ctest --test-dir build --output-on-failure
+
+  windows:
+    name: Windows test build
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Qt
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.8.3'
+          arch: win64_msvc2022_64
+          modules: 'qtmultimedia'
+          cache: true
+
+      - name: MSVC x64
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Build app + vcam (x64)
+        shell: pwsh
+        run: |
+          cmake -S . -B build-x64 -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build-x64
+          ctest --test-dir build-x64 --output-on-failure
+          cmake --install build-x64 --prefix dist/ChapelCast
+          windeployqt --release --compiler-runtime --no-translations --qmldir app/qml dist/ChapelCast/ChapelCast.exe
+
+      - name: MSVC x86
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x86
+
+      - name: Build vcam (x86, for 32-bit apps)
+        shell: pwsh
+        run: |
+          cmake -S . -B build-x86 -G Ninja -DCMAKE_BUILD_TYPE=Release -DCHAPELCAST_BUILD_APP=OFF -DCHAPELCAST_BUILD_TESTS=OFF
+          cmake --build build-x86
+          New-Item -ItemType Directory -Force dist/ChapelCast/x86 | Out-Null
+          Copy-Item build-x86/vcam/chapelcast_vcam.dll dist/ChapelCast/x86/
+
+      - name: Add install scripts and notices
+        shell: pwsh
+        run: |
+          Copy-Item packaging/windows/* dist/ChapelCast/
+          Copy-Item LICENSE, NOTICE.md dist/ChapelCast/
+          Copy-Item docs/milestone-1-testing.md dist/ChapelCast/TESTING.md
+
+      - name: Upload test build
+        uses: actions/upload-artifact@v4
+        with:
+          name: ChapelCast-windows-x64-${{ github.sha }}
+          path: dist/ChapelCast
