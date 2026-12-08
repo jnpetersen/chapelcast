@@ -15,7 +15,7 @@ Specialists (STSs) manage the settings for every ward in their stake.
 | In v1 (Ward edition) | Deferred to v2 (Stake edition) and later |
 |---|---|
 | NDI camera source (BirdDog P200, Clear Touch RL 500) | HDMI capture, split screen and picture-in-picture |
-| Sacrament screen: still image plus hymn playlist | Other media such as MP4s and musical-number videos |
+| Sacrament screen: STS image slideshow (silent) or a local ward/stake video | Other media such as MP4s and musical-number videos |
 | Automatic "We'll be right back" screen when the camera drops | Overlays, multiple outputs, ProPresenter-style cues |
 | Camera presets 30–38 recalled over NDI | NDI outputs to a BirdDog Play and stand monitors |
 | Virtual webcam and virtual microphone (through VB-CABLE) for Zoom | Several cameras at once (stake conference) |
@@ -59,36 +59,58 @@ See the mockup: https://claude.ai/artifact/RxRh5PD7d4L1NRfBTT31Cj
 | Live source | What Zoom hears |
 |---|---|
 | Camera | Chapel audio carried in the NDI stream |
-| Sacrament | Hymn audio only. Camera audio is fully cut. |
+| Sacrament | The video's own audio, or silence for images. Camera audio is fully cut. |
 | "We'll be right back" | Silence |
 | Mute (any source) | Silence |
 
-- Video and audio fade together over **0.5–1 s** (the STS can adjust this). Hymns fade out over about 2 s when switching back to Camera.
-- **Camera audio is never a fallback.** If hymn playback fails, the result is silence.
+- Video and audio fade together over **0.5–1 s** (the STS can adjust this). Sacrament audio fades out over about 2 s when switching back to Camera.
+- **Camera audio is never a fallback.** If sacrament media fails, the result is silence.
 - The camera stays connected in the background during the sacrament, so switching back is instant.
 - If the camera drops, the app shows "We'll be right back" (the STS's image with configurable text) and keeps reconnecting.
   It returns to the camera automatically when the camera comes back, unless the sacrament screen is active.
 - **Output:** 1920×1080 at 30 fps. The virtual camera offers 1080p and 720p.
 
-## 5. Sacrament screen and hymns
+## 5. Sacrament screen
 
-- The STS uploads **approved still images**. The server resizes them to 1920×1080. Each ward chooses one, or
-  gets the only one automatically. The choice is stored on the server for the whole ward.
-- A small caption at the bottom shows the current **hymn number and title**. It is on by default, and the STS can turn it off.
-- **Hymn packs:** the STS downloads MP3s manually from the Church music site, which the terms of use allow
-  for use in a calling, and uploads them. The server reads each hymn's number and title from the file's
-  built-in tags or its name, and the STS can edit them. The app downloads the pack ahead of time. Playback is shuffled, with volume
-  evened out and crossfades between hymns.
-- The app makes **no automated requests to churchofjesuschrist.org** until the Church's IP Office grants permission
-  (see `ip-office-permission-request.md`). If permission is granted, the app will fetch the
-  Sacrament section and sacrament-tagged hymns from the music API (`AUDIO_ACCOMPANIMENT` assets).
+**The STS provides a library. The ward chooses what it shows.**
+
+- **STS library** (per stake, in the admin website):
+  - **Images**: uploaded and resized to 1920×1080 JPEG by the server (typically 200–500 KB each).
+    Each image has an **"This image already has text"** checkbox.
+  - **Videos**: ward- or stake-made MP4s, with or without audio. **In v1, videos are not uploaded or
+    downloaded.** The STS adds a library entry with a **file name** (e.g. `sacrament.mp4`) and the **file size**,
+    and shares the file itself through Google Drive or OneDrive. Volunteers place it in
+    `Documents\ChapelCast\Media`. Target size **30–50 MB at most**. (A mostly still video with music fits
+    10 minutes in about 10–20 MB.)
+- **Ward choice** (in the volunteer app, in a small "Sacrament screen" panel, saved on the server for the whole ward so
+  every laptop in that ward matches; no sign-in, but only STS-provided items can be chosen):
+  - **one video**, which loops until Camera is pressed; or
+  - **a set of images, in the ward's chosen order**, shown in turn with a crossfade, looping. The default is all
+    of the stake's images. The STS sets the time per image (default 20 s) and the crossfade length (default 2 s).
+- **Text:** for images *without* their own text, ChapelCast adds a lower-third band (white text on a soft dark
+  band) with the stake's wording, default **"Sacrament in Progress"**. Images marked as having text, and
+  videos, get no added text.
+- **Audio during the sacrament:**
+  - a video plays its own audio (or silence if it has none);
+  - images are **silent**;
+  - camera audio is **never** heard (the core rule).
+- **Video check:** the app checks that the local file matches the STS's recorded size. If the file is missing or doesn't match, it shows a
+  warning ("This video isn't the one your STS assigned") and uses the ward's images instead, or a plain
+  "Sacrament in Progress" screen if it has none.
+- **Downloads** (images and settings): they happen in the background as soon as ChapelCast opens. Media is kept on the laptop and
+  downloaded again only when the STS changes something. The status line shows "Sacrament media ready ✓" or
+  "Downloading 2 of 3…". If media is not ready, the app uses the last saved copy, or the plain screen.
+- **Later:** video uploads (≤50 MB, normalized on the server, with an "I confirm we have the right to
+  broadcast this audio" checkbox and a fingerprint check instead of the size check).
+- **Hymns (on hold):** image + hymn playlist only if the Church's IP Office grants permission (see
+  `ip-office-permission-request.md`). Until then, the app makes **no automated requests to churchofjesuschrist.org**.
 
 ## 6. Buildings, chapels and cameras
 
 ```
 Stake ─┬─ Building ─┬─ Chapel A ── Camera (NDI source name, presets 30–38 with labels)
        │            └─ Chapel B ── Camera
-       └─ Ward ── home chapel, chosen sacrament background
+       └─ Ward ── home chapel, chosen sacrament screen (one video, or an ordered set of images)
 ```
 
 - A Ward app uses **only its home chapel's camera**.
