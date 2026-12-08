@@ -1,7 +1,23 @@
 # Milestone 2 – testing the volunteer screen
 
 This build replaces the milestone 1 test screen with the **volunteer screen**. Technical settings moved to the
-**Status** window. Install and Zoom setup are unchanged; see the milestone 1 notes if this is a new laptop.
+**Status** window.
+
+## Installing
+
+1. Run **ChapelCast-Setup-x.y.z.exe** (from the GitHub release). Windows may say "Windows protected your PC"
+   because the installer isn't signed yet: click **More info → Run anyway**. It needs an administrator password.
+   - It installs to Program Files, adds Start menu and desktop icons, registers **ChapelCast Camera** and installs
+     the Microsoft C++ runtime.
+   - If an older test build was registered with `install.bat`, run that folder's `uninstall.bat` as administrator
+     first, then delete the folder. Otherwise Zoom may list two cameras.
+2. If the last page lists **NDI Tools** or **VB-CABLE**, install them (restart after VB-CABLE).
+3. In Zoom: camera **ChapelCast Camera**, microphone **CABLE Output**, and turn on **Original sound for musicians**.
+4. Start ChapelCast once, then set it up as below. Settings live in *that Windows user's* Documents folder, so do
+   this while signed in as the account the volunteer will use.
+
+Updating: run the newer setup over the old one. Close Zoom first (or let the installer close it). Settings and
+media are kept. Uninstall from Settings → Apps.
 
 ## What's new
 
