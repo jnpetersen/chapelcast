@@ -5,6 +5,7 @@ qt_add_executable(ChapelCast WIN32
   src/main.cpp
   src/AppController.cpp src/AppController.h
   src/AudioOutput.cpp src/AudioOutput.h
+  src/MediaSource.cpp src/MediaSource.h
   src/NdiFinder.cpp src/NdiFinder.h
   src/NdiLibrary.cpp src/NdiLibrary.h
   src/NdiReceiver.cpp src/NdiReceiver.h

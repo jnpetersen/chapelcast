@@ -35,6 +35,26 @@ This build is a **test screen** for you (the STS), not the volunteer screen. Tha
 | 12 | Leave it running for 60+ minutes | No freezes, no growing audio delay, no crash | |
 | 13 | Close ChapelCast while Zoom still uses the camera | Zoom shows a still or black image (expected). Reopening ChapelCast resumes it. | |
 
+## Sacrament crossfade (test video)
+
+Put a video named **`video.mp4`** in `C:\ChapelCast` (next to `ChapelCast.exe`), or use **Choose…**
+under *Sacrament video (test)*. The status under it should say **Ready: video.mp4**.
+
+| # | Step | Expected | ✅/❌ + notes |
+|---|------|----------|--------------|
+| S1 | With the camera live, press **Sacrament** | The picture crossfades to the video over about ¾ s. The border and tag turn **amber**. Chapel audio fades out and the video's audio fades in. | |
+| S2 | Listen on the phone in Zoom | You hear **only** the video's audio, with no chapel sound underneath | |
+| S3 | Let it run past the end of the video | It loops seamlessly | |
+| S4 | Press **Camera** | The picture crossfades back. The video's audio fades out over about 2 s, and chapel audio returns. | |
+| S5 | Press **Mute** during the sacrament video | Silence. Press again and the video audio returns. | |
+| S6 | Try **Crossfade (ms)** at 500 and 1000 | Choose the one that feels right for Sundays | |
+
+## Presets
+
+The preset buttons send **1–9** by default. Change **First button sends** to 31 later for 31–39.
+Hovering a button shows the exact NDI preset number it sends. If every button goes to the *next* position
+(button 1 goes to where 2 should be), tick **Camera counts from 0**.
+
 ## If something fails
 
 - Click **Open log folder** and send the newest `chapelcast-YYYYMMDD.log`, plus a phone photo of the screen.

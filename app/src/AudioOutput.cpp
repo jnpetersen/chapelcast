@@ -10,10 +10,6 @@
 Q_LOGGING_CATEGORY(lcAudio, "chapelcast.audio")
 
 namespace {
-constexpr int kRampFrames = chapelcast::kSampleRate / 20;  // 50 ms: fast but click-free
-constexpr size_t kMaxLatencyFrames = chapelcast::kSampleRate / 4;   // trim above 250 ms...
-constexpr size_t kTargetLatencyFrames = chapelcast::kSampleRate / 10;  // ...back down to 100 ms
-
 QAudioDevice findVbCable() {
   for (const QAudioDevice& dev : QMediaDevices::audioOutputs()) {
     if (dev.description().contains(QStringLiteral("CABLE Input"), Qt::CaseInsensitive)) return dev;
@@ -22,43 +18,29 @@ QAudioDevice findVbCable() {
 }
 }  // namespace
 
-ProgramAudioDevice::ProgramAudioDevice(std::shared_ptr<chapelcast::AudioRing> ring,
+ProgramAudioDevice::ProgramAudioDevice(std::shared_ptr<chapelcast::ProgramMixer> mixer,
                                        QAudioFormat::SampleFormat format)
-    : ring_(std::move(ring)), format_(format) {}
+    : mixer_(std::move(mixer)), format_(format) {}
 
 qint64 ProgramAudioDevice::readData(char* data, qint64 maxlen) {
   const int bytesPerSample = format_ == QAudioFormat::Float ? 4 : 2;
   const size_t frames = static_cast<size_t>(maxlen) / (bytesPerSample * chapelcast::kChannels);
   if (frames == 0) return 0;
 
-  ring_->trimTo(kMaxLatencyFrames, kTargetLatencyFrames);
-  scratch_.assign(frames * chapelcast::kChannels, 0.0f);
-  ring_->read(scratch_.data(), frames);  // shortfall stays silent
-
-  const float muteTarget = mutedTarget_ ? 0.0f : 1.0f;
-  if (mute_.target() != muteTarget) mute_.setTarget(muteTarget, kRampFrames);
-  const float cameraTarget = cameraTarget_ ? 1.0f : 0.0f;
-  if (camera_.target() != cameraTarget) camera_.setTarget(cameraTarget, kRampFrames);
-  camera_.apply(scratch_.data(), frames);
-  mute_.apply(scratch_.data(), frames);
-
-  const float peak = chapelcast::peakLevel(scratch_.data(), frames);
-  float prev = peak_.load();
-  while (peak > prev && !peak_.compare_exchange_weak(prev, peak)) {
-  }
-
   if (format_ == QAudioFormat::Float) {
-    std::memcpy(data, scratch_.data(), frames * chapelcast::kChannels * sizeof(float));
+    mixer_->render(reinterpret_cast<float*>(data), frames);
   } else {
+    scratch_.resize(frames * chapelcast::kChannels);
+    mixer_->render(scratch_.data(), frames);
     auto* out = reinterpret_cast<int16_t*>(data);
-    for (size_t i = 0; i < frames * chapelcast::kChannels; ++i)
+    for (size_t i = 0; i < scratch_.size(); ++i)
       out[i] = static_cast<int16_t>(std::clamp(scratch_[i], -1.0f, 1.0f) * 32767.0f);
   }
   return static_cast<qint64>(frames) * bytesPerSample * chapelcast::kChannels;
 }
 
-AudioOutput::AudioOutput(std::shared_ptr<chapelcast::AudioRing> ring, QObject* parent)
-    : QObject(parent), ring_(std::move(ring)) {}
+AudioOutput::AudioOutput(std::shared_ptr<chapelcast::ProgramMixer> mixer, QObject* parent)
+    : QObject(parent), mixer_(std::move(mixer)) {}
 
 AudioOutput::~AudioOutput() { stop(); }
 
@@ -89,9 +71,7 @@ void AudioOutput::start() {
     return;
   }
 
-  device_ = std::make_unique<ProgramAudioDevice>(ring_, format.sampleFormat());
-  device_->setMuted(muted_);
-  device_->setCameraAudioAllowed(cameraAllowed_);
+  device_ = std::make_unique<ProgramAudioDevice>(mixer_, format.sampleFormat());
   device_->open(QIODevice::ReadOnly);
 
   sink_ = new QAudioSink(dev, format, this);
@@ -113,14 +93,3 @@ void AudioOutput::stop() {
   device_.reset();
 }
 
-void AudioOutput::setMuted(bool muted) {
-  muted_ = muted;
-  if (device_) device_->setMuted(muted);
-}
-
-void AudioOutput::setCameraAudioAllowed(bool allowed) {
-  cameraAllowed_ = allowed;
-  if (device_) device_->setCameraAudioAllowed(allowed);
-}
-
-float AudioOutput::takePeak() { return device_ ? device_->takePeak() : 0.0f; }

@@ -34,6 +34,20 @@ void fillBgr24(uint8_t* dst, int w, int h, uint8_t b, uint8_t g, uint8_t r) {
   }
 }
 
+void blendBytes(const uint8_t* a, const uint8_t* b, uint8_t* out, size_t bytes, float t) {
+  const int w = static_cast<int>(std::clamp(t, 0.0f, 1.0f) * 256.0f + 0.5f);  // 0..256
+  if (w <= 0) {
+    if (out != a) std::memcpy(out, a, bytes);
+    return;
+  }
+  if (w >= 256) {
+    if (out != b) std::memcpy(out, b, bytes);
+    return;
+  }
+  const int iw = 256 - w;
+  for (size_t i = 0; i < bytes; ++i) out[i] = static_cast<uint8_t>((a[i] * iw + b[i] * w) >> 8);
+}
+
 void bgraToBgr24Fit(const uint8_t* src, int srcW, int srcH, int srcStride,
                     uint8_t* dst, int dstW, int dstH) {
   const FitRect fr = fitRect(srcW, srcH, dstW, dstH);

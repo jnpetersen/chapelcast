@@ -1,11 +1,16 @@
 #pragma once
-// The output clock: 30 times a second it builds the program frame (camera, or the
-// "We'll be right back" screen when the camera stops), sends it to the virtual camera,
+// The output clock: 30 times a second it builds the program frame, sends it to the virtual camera,
 // and hands a small preview to the UI.
 //
-// Milestone 1 composes on the CPU. Milestone 2 replaces this with the Qt Quick scene compositor
-// (fades, sacrament screen) but keeps the same clock/sender structure.
+// What is on air is decided here:
+//   * the operator asks for Camera or Sacrament;
+//   * if Camera is asked for but its picture has stopped, "We'll be right back" is shown instead,
+//     and the camera comes back by itself when its picture returns.
+// Every change is a crossfade (video here; audio in ProgramMixer, driven by liveSourceChanged).
+//
+// Milestone 1 composes on the CPU. Milestone 2 moves composition to the Qt Quick scene compositor.
 
+#include "MediaSource.h"
 #include "NdiReceiver.h"
 #include "VirtualCamera.h"
 
@@ -15,18 +20,22 @@
 #include <QObject>
 
 #include <atomic>
-#include <memory>
 #include <thread>
 #include <vector>
 
 class OutputEngine : public QObject {
   Q_OBJECT
  public:
-  OutputEngine(NdiReceiver* receiver, QObject* parent = nullptr);
+  OutputEngine(NdiReceiver* receiver, MediaSource* media, QObject* parent = nullptr);
   ~OutputEngine() override;
 
   void start();
   void stop();
+
+  // Operator's choice: LiveSource::Camera or LiveSource::Sacrament. Any thread.
+  void request(chapelcast::LiveSource source) { requested_ = static_cast<int>(source); }
+  chapelcast::LiveSource requested() const { return static_cast<chapelcast::LiveSource>(requested_.load()); }
+  void setFadeMs(int ms) { fadeMs_ = ms; }
 
   QString cameraStatus() const { return vcamStatus_; }
   bool zoomConnected() const { return zoomConnected_; }
@@ -37,18 +46,32 @@ class OutputEngine : public QObject {
  signals:
   // Queued to the UI thread.
   void previewReady(const QImage& image);
-  void liveSourceChanged(int source);  // chapelcast::LiveSource as int
+  void liveSourceChanged(int source);  // chapelcast::LiveSource as int: what is (fading) on air
 
  private:
   void run();
-  void renderStandBy();
+  static std::vector<uint8_t> renderSlate(const QString& text, const QColor& background);
+  void renderSource(chapelcast::LiveSource source, std::vector<uint8_t>& out);
 
   NdiReceiver* receiver_;
+  MediaSource* media_;
   VirtualCamera vcam_;
   QString vcamStatus_;
   std::atomic<bool> zoomConnected_{false};
-  std::vector<uint8_t> program_;  // 1920x1080 BGR24
-  std::vector<uint8_t> standBy_;  // cached "We'll be right back" frame
+  std::atomic<int> requested_{static_cast<int>(chapelcast::LiveSource::Camera)};
+  std::atomic<int> fadeMs_{750};
+
+  // Output-thread state.
+  VideoFrame cameraFrame_;
+  VideoFrame mediaFrame_;
+  std::vector<uint8_t> cameraBgr_;   // last camera picture, 1920x1080 BGR24
+  std::vector<uint8_t> mediaBgr_;    // last media picture
+  std::vector<uint8_t> standBy_;     // "We'll be right back"
+  std::vector<uint8_t> noMedia_;     // sacrament slate when the video is missing
+  std::vector<uint8_t> from_;        // snapshot of the program at the start of a fade
+  std::vector<uint8_t> to_;          // the incoming source
+  std::vector<uint8_t> program_;     // what is sent
+
   std::thread thread_;
   std::atomic<bool> running_{false};
 };

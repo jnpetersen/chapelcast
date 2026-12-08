@@ -21,6 +21,10 @@ void bgraToBgr24Fit(const uint8_t* src, int srcW, int srcH, int srcStride,
 // Fills a 24-bit BGR image with one color.
 void fillBgr24(uint8_t* dst, int w, int h, uint8_t b, uint8_t g, uint8_t r);
 
+// Crossfade: out = a * (1 - t) + b * t, for `bytes` bytes of 8-bit samples. t is clamped to 0..1.
+// `out` may be the same buffer as `a` or `b`.
+void blendBytes(const uint8_t* a, const uint8_t* b, uint8_t* out, size_t bytes, float t);
+
 // Fit rectangle of a srcW x srcH image inside dstW x dstH, centered, aspect preserved.
 struct FitRect { int x, y, w, h; };
 FitRect fitRect(int srcW, int srcH, int dstW, int dstH);

@@ -1,5 +1,7 @@
 // Minimal self-contained tests for chapelcast_core (no test framework dependency).
 #include <chapelcast/Audio.h>
+#include <chapelcast/Mixer.h>
+#include <chapelcast/Presets.h>
 #include <chapelcast/VideoConvert.h>
 
 #include <cmath>
@@ -142,7 +144,103 @@ static void testPeakAndPolicy() {
   CHECK(!cameraAudioAllowed(LiveSource::StandBy));
 }
 
+static void testBlend() {
+  uint8_t a[4] = {0, 100, 200, 255};
+  uint8_t b[4] = {255, 100, 0, 0};
+  uint8_t o[4];
+  blendBytes(a, b, o, 4, 0.0f);
+  CHECK(o[0] == 0 && o[3] == 255);
+  blendBytes(a, b, o, 4, 1.0f);
+  CHECK(o[0] == 255 && o[2] == 0);
+  blendBytes(a, b, o, 4, 0.5f);
+  CHECK(o[0] == 127 && o[1] == 100 && o[2] == 100);
+  blendBytes(a, b, a, 4, 2.0f);  // clamped, in place
+  CHECK(a[0] == 255 && a[3] == 0);
+}
+
+static void testPresets() {
+  CHECK(presetNumberFor(1, 0, false) == 1);
+  CHECK(presetNumberFor(1, 8, false) == 9);
+  CHECK(presetNumberFor(31, 8, false) == 39);
+  CHECK(presetNumberFor(1, 0, true) == 0);
+  CHECK(presetNumberFor(31, 0, true) == 30);
+  CHECK(presetNumberFor(95, 8, false) == 99);  // clamped to NDI range
+  CHECK(presetNumberFor(0, 0, true) == 0);
+}
+
+// Runs the mixer for `ms` milliseconds with constant inputs; returns the last output sample (left).
+static float runMixer(ProgramMixer& m, AudioRing& cam, AudioRing& media, float camLevel, float mediaLevel, int ms) {
+  const size_t block = 480;  // 10 ms
+  std::vector<float> c(block * 2, camLevel), d(block * 2, mediaLevel), out(block * 2);
+  float last = 0;
+  for (int t = 0; t < ms; t += 10) {
+    cam.write(c.data(), block);
+    media.write(d.data(), block);
+    m.render(out.data(), block);
+    last = out[block * 2 - 2];
+  }
+  return last;
+}
+
+static void testMixer() {
+  auto cam = std::make_shared<AudioRing>(48000);
+  auto media = std::make_shared<AudioRing>(48000);
+  ProgramMixer m(cam, media);
+
+  // Nothing live yet: silence even though both sources have audio.
+  CHECK_NEAR(runMixer(m, *cam, *media, 0.5f, 0.25f, 100), 0.0f, 1e-6f);
+
+  // Camera live: camera audio only.
+  m.setLive(LiveSource::Camera);
+  CHECK_NEAR(runMixer(m, *cam, *media, 0.5f, 0.25f, 1000), 0.5f, 1e-4f);
+
+  // Sacrament: after the fade, ONLY media audio. Camera audio must be exactly zero.
+  m.setLive(LiveSource::Sacrament);
+  float mid = runMixer(m, *cam, *media, 0.5f, 0.25f, 300);
+  CHECK(mid > 0.25f && mid < 0.5f);  // mid-crossfade
+  CHECK_NEAR(runMixer(m, *cam, *media, 0.5f, 0.25f, 1000), 0.25f, 1e-4f);
+  CHECK(m.cameraGain() == 0.0f);
+
+  // Sacrament media missing/failed: silence, never camera audio as a fallback.
+  CHECK(runMixer(m, *cam, *media, 0.5f, 0.0f, 500) == 0.0f);
+
+  // Mute silences everything quickly.
+  m.setMuted(true);
+  CHECK(runMixer(m, *cam, *media, 0.5f, 0.25f, 100) == 0.0f);
+  m.setMuted(false);
+
+  // Back to camera: media fades out slowly (2 s), camera fades in.
+  m.setLive(LiveSource::Camera);
+  runMixer(m, *cam, *media, 0.0f, 0.25f, 1000);
+  CHECK(m.mediaGain() > 0.0f);  // still fading out after 1 s
+  runMixer(m, *cam, *media, 0.0f, 0.25f, 1500);
+  CHECK(m.mediaGain() == 0.0f);
+
+  // Stand-by ("We'll be right back"): silence.
+  m.setLive(LiveSource::StandBy);
+  CHECK(runMixer(m, *cam, *media, 0.5f, 0.25f, 3000) == 0.0f);
+}
+
+static void testInterleavedToStereo() {
+  std::vector<float> out;
+  float mono[3] = {0.1f, 0.2f, 0.3f};
+  interleavedToStereo48k(mono, 1, 3, 48000, out);
+  CHECK(out.size() == 6 && out[0] == 0.1f && out[1] == 0.1f && out[5] == 0.3f);
+  out.clear();
+  float six[12] = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12};  // 5.1, 2 frames
+  interleavedToStereo48k(six, 6, 2, 48000, out);
+  CHECK(out.size() == 4 && out[0] == 1 && out[1] == 2 && out[2] == 7 && out[3] == 8);
+  out.clear();
+  std::vector<float> st(441 * 2, 0.5f);  // 44.1k -> 48k
+  interleavedToStereo48k(st.data(), 2, 441, 44100, out);
+  CHECK(out.size() == 480 * 2);
+}
+
 int main() {
+  testBlend();
+  testPresets();
+  testMixer();
+  testInterleavedToStereo();
   testFitRect();
   testBgraSameSize();
   testBgraPillarbox();

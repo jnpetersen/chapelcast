@@ -3,14 +3,15 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import QtQuick.Dialogs
 import ChapelCast
 
 ApplicationWindow {
     id: win
     width: 1180
-    height: 760
+    height: 860
     minimumWidth: 1000
-    minimumHeight: 680
+    minimumHeight: 800
     visible: true
     title: "ChapelCast " + app.version + " – Milestone 1 test build"
     color: "#0F1419"
@@ -22,6 +23,8 @@ ApplicationWindow {
     readonly property color live: "#E5484D"
     readonly property color ok: "#3DD68C"
     readonly property color warn: "#F5A524"
+    readonly property color sacrament: "#F5A524"
+    readonly property color airColor: app.onAir === "camera" ? live : app.onAir === "sacrament" ? sacrament : "#6B7785"
 
     component StatusRow: RowLayout {
         property string label
@@ -60,11 +63,18 @@ ApplicationWindow {
             RowLayout {
                 spacing: 10
                 Rectangle {
-                    color: app.cameraLive ? win.live : win.warn
+                    color: win.airColor
                     radius: 4
                     implicitWidth: liveLabel.implicitWidth + 16
                     implicitHeight: 24
-                    Label { id: liveLabel; anchors.centerIn: parent; text: app.cameraLive ? "LIVE · CAMERA" : "STAND-BY SCREEN"; color: "white"; font.bold: true; font.pixelSize: 12 }
+                    Label {
+                        id: liveLabel
+                        anchors.centerIn: parent
+                        text: app.onAir === "camera" ? "LIVE · CAMERA" : app.onAir === "sacrament" ? "LIVE · SACRAMENT" : "STAND-BY SCREEN"
+                        color: app.onAir === "sacrament" ? "#1A1206" : "white"
+                        font.bold: true
+                        font.pixelSize: 12
+                    }
                 }
                 Label { text: "What Zoom sees"; color: win.muted; font.pixelSize: 13; font.bold: true }
             }
@@ -74,7 +84,7 @@ ApplicationWindow {
                 implicitHeight: 396
                 color: "black"
                 radius: 8
-                border.color: app.cameraLive ? win.live : win.warn
+                border.color: win.airColor
                 border.width: 4
                 PreviewItem {
                     id: preview
@@ -84,7 +94,49 @@ ApplicationWindow {
                 }
             }
 
-            Label { text: "Camera presets (recalled over NDI)"; color: win.muted; font.pixelSize: 13; font.bold: true; Layout.topMargin: 6 }
+            RowLayout {
+                spacing: 12
+                Layout.topMargin: 4
+                BigButton {
+                    text: "Camera"
+                    implicitWidth: 346
+                    implicitHeight: 72
+                    font.pixelSize: 24
+                    fill: app.requested === "camera" ? "#3A1C1F" : win.panel
+                    edge: app.requested === "camera" ? win.live : win.border
+                    onClicked: app.goCamera()
+                }
+                BigButton {
+                    text: "Sacrament"
+                    implicitWidth: 346
+                    implicitHeight: 72
+                    font.pixelSize: 24
+                    fill: app.requested === "sacrament" ? win.sacrament : win.panel
+                    edge: app.requested === "sacrament" ? win.sacrament : win.border
+                    onClicked: app.goSacrament()
+                }
+            }
+
+            RowLayout {
+                spacing: 10
+                Layout.topMargin: 6
+                Label { text: "Camera presets"; color: win.muted; font.pixelSize: 13; font.bold: true }
+                Item { Layout.fillWidth: true }
+                Label { text: "First button sends"; color: win.muted; font.pixelSize: 12 }
+                SpinBox {
+                    from: 0; to: 91
+                    value: app.presetFirst
+                    editable: true
+                    implicitWidth: 110
+                    onValueModified: app.presetFirst = value
+                }
+                CheckBox {
+                    text: "Camera counts from 0"
+                    checked: app.presetFromZero
+                    onToggled: app.presetFromZero = checked
+                    contentItem: Label { text: parent.text; color: win.muted; font.pixelSize: 12; leftPadding: parent.indicator.width + 6; verticalAlignment: Text.AlignVCenter }
+                }
+            }
             GridLayout {
                 columns: 9
                 columnSpacing: 8
@@ -92,17 +144,20 @@ ApplicationWindow {
                     model: 9
                     delegate: BigButton {
                         required property int index
-                        text: String(30 + index)
+                        text: String(app.presetFirst + index)
                         implicitWidth: 70
                         implicitHeight: 52
                         font.pixelSize: 17
                         enabled: app.currentSource !== ""
-                        onClicked: app.recallPreset(30 + index)
+                        onClicked: app.recallPresetButton(index)
+                        ToolTip.visible: hovered
+                        ToolTip.text: "Sends NDI preset " + app.presetNumber(index)
                     }
                 }
             }
             Label {
-                text: app.ptzSupported ? "This camera reports PTZ support." : "Camera has not reported PTZ support yet (presets are sent anyway)."
+                text: (app.ptzSupported ? "This camera reports PTZ support." : "Camera has not reported PTZ support yet (presets are sent anyway).")
+                      + (app.presetFromZero ? "  Buttons send one less than shown." : "")
                 color: win.muted; font.pixelSize: 12
             }
         }
@@ -166,6 +221,33 @@ ApplicationWindow {
                 }
             }
 
+            Label { text: "Sacrament video (test)"; color: win.muted; font.pixelSize: 13; font.bold: true }
+            RowLayout {
+                spacing: 8
+                Layout.fillWidth: true
+                TextField {
+                    id: fileField
+                    Layout.fillWidth: true
+                    implicitHeight: 40
+                    text: app.sacramentFile
+                    onEditingFinished: if (text !== app.sacramentFile) app.sacramentFile = text
+                }
+                Button { text: "Choose\u2026"; implicitHeight: 40; onClicked: fileDialog.open() }
+            }
+            Label { text: app.sacramentStatus; color: win.muted; font.pixelSize: 12; wrapMode: Text.Wrap; Layout.fillWidth: true }
+            RowLayout {
+                spacing: 8
+                Label { text: "Crossfade (ms)"; color: win.muted; font.pixelSize: 12 }
+                SpinBox {
+                    from: 0; to: 3000; stepSize: 250
+                    value: app.fadeMs
+                    editable: true
+                    implicitWidth: 130
+                    onValueModified: app.fadeMs = value
+                }
+                Label { text: "Sacrament audio always fades out over 2 s"; color: win.muted; font.pixelSize: 12 }
+            }
+
             Rectangle {
                 Layout.fillWidth: true
                 implicitHeight: statusCol.implicitHeight + 24
@@ -177,7 +259,7 @@ ApplicationWindow {
                     anchors.margins: 12
                     spacing: 10
                     StatusRow { label: "NDI"; value: app.ndiStatus; good: app.ndiStatus.startsWith("NDI runtime") }
-                    StatusRow { label: "Camera"; value: app.cameraStatus; good: app.cameraLive }
+                    StatusRow { label: "Camera"; value: app.cameraStatus; good: app.cameraStatus.startsWith("Receiving") }
                     StatusRow { label: "ChapelCast Camera (virtual webcam)"; value: app.vcamStatus; good: app.vcamStatus === "Ready" }
                     StatusRow { label: "Zoom"; value: app.zoomStatus; good: app.zoomStatus.startsWith("An app") }
                     StatusRow { label: "Microphone (VB-CABLE)"; value: app.audioStatus; good: app.vbCableOk }
@@ -190,5 +272,12 @@ ApplicationWindow {
                 Button { text: "Open log folder"; onClicked: app.openLogFolder() }
             }
         }
+    }
+
+    FileDialog {
+        id: fileDialog
+        title: "Choose the sacrament video"
+        nameFilters: ["Videos (*.mp4 *.mov *.m4v *.mkv *.wmv)", "All files (*)"]
+        onAccepted: app.setSacramentFileUrl(selectedFile)
     }
 }
