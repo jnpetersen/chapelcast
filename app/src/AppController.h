@@ -38,12 +38,13 @@ class AppController : public QObject {
   // Settings (one file on this computer)
   Q_PROPERTY(QString wardName READ wardName NOTIFY configChanged)
   Q_PROPERTY(QString buildingName READ buildingName NOTIFY configChanged)
-  Q_PROPERTY(QVariantList presets READ presets NOTIFY configChanged)  // [{label, number}]
+  // The preset buttons of the camera in use: [{label, number}], empty if it can't be steered.
+  Q_PROPERTY(QVariantList presets READ presets NOTIFY presetsChanged)
+  Q_PROPERTY(QString presetCamera READ presetCamera NOTIFY presetsChanged)  // NDI name, "" for a local camera
   Q_PROPERTY(QString sacramentText READ sacramentText NOTIFY configChanged)
   Q_PROPERTY(QString standbyText READ standbyText NOTIFY configChanged)
   Q_PROPERTY(int slideSeconds READ slideSeconds NOTIFY configChanged)
   Q_PROPERTY(int fadeMs READ fadeMs NOTIFY configChanged)
-  Q_PROPERTY(bool presetFromZero READ presetFromZero WRITE setPresetFromZero NOTIFY configChanged)
   Q_PROPERTY(QString configError READ configError NOTIFY configChanged)
   Q_PROPERTY(QString configPath READ configPath CONSTANT)
 
@@ -104,12 +105,11 @@ class AppController : public QObject {
   QString wardName() const { return config_.wardName; }
   QString buildingName() const { return config_.buildingName; }
   QVariantList presets() const;
+  QString presetCamera() const;
   QString sacramentText() const { return config_.sacramentText; }
   QString standbyText() const { return config_.standbyText; }
   int slideSeconds() const { return config_.slideSeconds; }
   int fadeMs() const { return config_.transitionMs; }
-  bool presetFromZero() const { return presetFromZero_; }
-  void setPresetFromZero(bool fromZero);
   QString configError() const { return configError_; }
   QString configPath() const { return AppConfig::filePath(); }
 
@@ -155,6 +155,8 @@ class AppController : public QObject {
   QString logFolder() const;
   QString version() const;
 
+  Q_INVOKABLE void closeApp();  // ends the program, whatever other windows are open
+
   // Operator
   Q_INVOKABLE void goCamera();
   Q_INVOKABLE void goSacrament();
@@ -180,8 +182,10 @@ class AppController : public QObject {
   Q_INVOKABLE QUrl fileUrl(const QString& path) const { return QUrl::fromLocalFile(path); }
   Q_INVOKABLE bool canOpenPicture(const QString& path) const;
 
-  // Settings window: {wardName, buildingName, sacramentText, standbyText, slideSeconds, fadeMs, presets}
+  // Settings window: {wardName, buildingName, sacramentText, standbyText, slideSeconds, fadeMs,
+  //   cameras: {<NDI name>: {presets: [{label, number}], fromZero, always}}}
   Q_INVOKABLE bool saveSettings(const QVariantMap& values);
+  Q_INVOKABLE QVariantMap cameraSetup(const QString& ndiName) const;  // same shape as in `cameras`, plus canMove
   Q_INVOKABLE void resetBrokenSettings();  // keeps the unreadable file as a backup
 
   Q_INVOKABLE void chooseCamera(const QString& key);
@@ -195,6 +199,8 @@ class AppController : public QObject {
 
  signals:
   void configChanged();
+  void presetsChanged();
+  void showRequested();  // someone opened ChapelCast again
   void sourcesChanged();
   void currentSourceChanged();
   void liveChanged();
@@ -217,6 +223,7 @@ class AppController : public QObject {
   void connectNdi(const QString& name);
   void connectLocal();
   void refreshLocalDevices();
+  void rememberSteering();
 
   AppConfig config_;
   QString configError_;
@@ -248,5 +255,4 @@ class AppController : public QObject {
   chapelcast::LiveSource onAir_ = chapelcast::LiveSource::StandBy;
   bool muted_ = false;
   double audioLevel_ = 0.0;
-  bool presetFromZero_ = false;
 };

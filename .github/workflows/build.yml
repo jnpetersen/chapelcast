@@ -136,6 +136,51 @@ jobs:
           build-x64/app/local_camera_tests.exe "CABLE Input" "CABLE Output" 2>&1 | ForEach-Object { "$_" } | Where-Object { $_ -notmatch 'Pull captureClient' }
           exit $LASTEXITCODE
 
+      - name: Try an NDI camera
+        shell: pwsh
+        run: |
+          build-x64/app/ndi_tests.exe
+          exit $LASTEXITCODE
+
+      # Closing the window must end the program, also with a camera running.
+      - name: Close the app
+        shell: pwsh
+        run: |
+          $camera = Start-Process build-x64/app/ndi_tests.exe -ArgumentList '--source Chapel 120' -PassThru
+          $docs = "$([Environment]::GetFolderPath('MyDocuments'))\ChapelCast"
+          New-Item $docs -ItemType Directory -Force | Out-Null
+          "{`"version`":2,`"camera`":{`"type`":`"ndi`",`"ndiName`":`"$env:COMPUTERNAME (Chapel)`"}}" | Set-Content "$docs\chapelcast-config.json"
+          $failed = $false
+          foreach ($round in 1..3) {
+            $p = Start-Process "$env:ProgramFiles\ChapelCast\ChapelCast.exe" -PassThru
+            Start-Sleep 12
+            $p.Refresh()
+            "round ${round}: window '$($p.MainWindowTitle)', $($p.Threads.Count) threads"
+            $t = Get-Date
+            if (-not $p.CloseMainWindow()) { 'the window did not take the close message'; $failed = $true }
+            if ($p.WaitForExit(10000)) {
+              "closed after $([int]((Get-Date) - $t).TotalMilliseconds) ms with exit code $($p.ExitCode)"
+              if ($p.ExitCode -ne 0) { $failed = $true }
+            } else {
+              'STILL RUNNING after 10 s'
+              $failed = $true
+              $cdb = 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\cdb.exe'
+              if (Test-Path $cdb) { & $cdb -pv -p $p.Id -c '~*k 25;q' 2>&1 | Select-Object -Last 250 }
+              $p | Stop-Process -Force
+            }
+          }
+          # Opening it twice must show the first one, not start a second.
+          $first = Start-Process "$env:ProgramFiles\ChapelCast\ChapelCast.exe" -PassThru
+          Start-Sleep 5
+          $second = Start-Process "$env:ProgramFiles\ChapelCast\ChapelCast.exe" -PassThru
+          if (-not $second.WaitForExit(10000) -or $first.HasExited) { 'a second copy kept running'; $failed = $true }
+          else { 'the second copy handed over to the first' }
+          $first.CloseMainWindow() | Out-Null
+          if (-not $first.WaitForExit(10000)) { 'STILL RUNNING'; $failed = $true; $first | Stop-Process -Force }
+          Get-Content (Get-ChildItem "$env:LOCALAPPDATA\ChapelCast" -Recurse -Filter chapelcast-*.log | Sort-Object LastWriteTime | Select-Object -Last 1).FullName -Tail 40
+          $camera | Stop-Process -ErrorAction SilentlyContinue
+          if ($failed) { exit 1 }
+
       # What the Update button does: ChapelCast hands over to the installer, closes, and is opened again.
       - name: Update the installed app from inside
         shell: pwsh

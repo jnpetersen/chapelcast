@@ -15,7 +15,37 @@ DarkWindow {
     readonly property color muted: "#9AA5B1"
     property bool failed: false
 
+    // Presets belong to one NDI camera. Edits are kept per camera until Save, also when the camera is changed here.
     ListModel { id: presets }
+    property string editing: ""   // NDI name of the camera whose presets are listed
+    property var edits: ({})
+    property bool fromZero: false
+    property bool always: false
+    property bool canMove: false
+    readonly property string presetCamera: app.presetCamera
+    onPresetCameraChanged: if (visible) { stash(); showPresets() }
+
+    function stash() {
+        if (editing === "") return
+        const list = []
+        for (let i = 0; i < presets.count; ++i) list.push({ label: presets.get(i).label, number: presets.get(i).number })
+        edits[editing] = { presets: list, fromZero: fromZero, always: always }
+    }
+    function showPresets() {
+        editing = app.presetCamera
+        presets.clear()
+        if (editing === "") return
+        const saved = app.cameraSetup(editing)
+        const s = edits[editing] || saved
+        for (const p of s.presets) presets.append({ label: p.label, number: p.number })
+        fromZero = s.fromZero
+        always = s.always
+        canMove = saved.canMove
+    }
+    Connections {
+        target: app
+        function onPresetsChanged() { if (win.editing !== "") win.canMove = app.cameraSetup(win.editing).canMove }
+    }
 
     function present() {
         if (!visible) load()
@@ -28,16 +58,16 @@ DarkWindow {
         standbyText.text = app.standbyText
         slideSeconds.value = app.slideSeconds
         fade.value = app.fadeMs
-        presets.clear()
-        for (const p of app.presets) presets.append({ label: p.label, number: p.number })
+        edits = {}
+        editing = ""
+        showPresets()
         failed = false
     }
     function save() {
-        const list = []
-        for (let i = 0; i < presets.count; ++i) list.push({ label: presets.get(i).label, number: presets.get(i).number })
+        stash()
         failed = !app.saveSettings({ wardName: wardName.text, buildingName: buildingName.text,
                                      sacramentText: sacramentText.text, standbyText: standbyText.text,
-                                     slideSeconds: slideSeconds.value, fadeMs: fade.value, presets: list })
+                                     slideSeconds: slideSeconds.value, fadeMs: fade.value, cameras: edits })
         if (!failed) close()
     }
 
@@ -96,8 +126,16 @@ DarkWindow {
                     onChosen: function (key) { app.chooseSpeaker(key) }
                 }
 
-                Heading { text: "Camera preset buttons" }
-                Small { text: "For NDI cameras that can move. The name on the button, and the preset number stored in the camera. Up to 9." }
+                Heading { visible: win.editing !== ""; text: "Preset buttons for this camera" }
+                Small {
+                    visible: win.editing !== ""
+                    text: win.editing + " has its own buttons; other cameras keep theirs. Give each a name and the preset number stored in the camera. Up to 9."
+                }
+                Small {
+                    visible: win.editing !== "" && !win.canMove
+                    color: "#F5A524"
+                    text: "This camera hasn\u2019t said that it can move, so its buttons are hidden. If you know it can, tick \u201cAlways show\u201d."
+                }
                 Repeater {
                     model: presets
                     delegate: RowLayout {
@@ -123,15 +161,23 @@ DarkWindow {
                     }
                 }
                 ActionButton {
+                    visible: win.editing !== ""
                     text: "Add a preset"
                     enabled: presets.count < 9
                     onClicked: presets.append({ label: "Preset " + (presets.count + 1),
                                                 number: presets.count > 0 ? Math.min(99, presets.get(presets.count - 1).number + 1) : 1 })
                 }
                 CheckBox {
+                    visible: win.editing !== ""
                     text: "This camera counts presets from 0 (every button is one off)"
-                    checked: app.presetFromZero
-                    onToggled: app.presetFromZero = checked
+                    checked: win.fromZero
+                    onToggled: win.fromZero = checked
+                }
+                CheckBox {
+                    visible: win.editing !== "" && (!win.canMove || win.always)
+                    text: "Always show the preset buttons for this camera"
+                    checked: win.always
+                    onToggled: win.always = checked
                 }
 
                 Heading { text: "Words" }

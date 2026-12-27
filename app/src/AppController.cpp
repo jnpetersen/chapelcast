@@ -67,6 +67,7 @@ AppController::AppController(QObject* parent)
     local_->poll();
     listen_->poll();
     updater_.setBlocked(engine_->zoomConnected());
+    rememberSteering();
     if (++ticks_ % 3 == 0) refreshLocalDevices();
     emit statusChanged();
   });
@@ -78,9 +79,16 @@ AppController::AppController(QObject* parent)
   connect(&watcher_, &QFileSystemWatcher::fileChanged, &reloadDebounce_, qOverload<>(&QTimer::start));
   connect(&watcher_, &QFileSystemWatcher::directoryChanged, &reloadDebounce_, qOverload<>(&QTimer::start));
 
-  presetFromZero_ = QSettings().value(QStringLiteral("presets/fromZero"), false).toBool();
+  connect(this, &AppController::configChanged, this, &AppController::presetsChanged);
+  connect(this, &AppController::currentSourceChanged, this, &AppController::presetsChanged);
+
   config_ = AppConfig::load(&configError_);
   applyConfig();
+}
+
+void AppController::closeApp() {
+  qCInfo(lcApp) << "closing";
+  QCoreApplication::exit(0);
 }
 
 AppController::~AppController() {
@@ -88,12 +96,16 @@ AppController::~AppController() {
     import_->wait();
     delete import_;
   }
+  // Logged one by one, so that a log shows what was in the way if closing ever takes long.
   finder_.stop();
   engine_->stop();
+  qCInfo(lcApp) << "closed: webcam";
   listen_->setOn(false);
   audio_->stop();
+  qCInfo(lcApp) << "closed: sound";
   receiver_.stop();
   local_->stop();
+  qCInfo(lcApp) << "closed: camera";
 }
 
 void AppController::start() {
@@ -122,7 +134,9 @@ void AppController::onInstalled(const QString& id) {
 
 void AppController::applyConfig() {
   // Pictures and videos dropped straight into the Media folder join the library by themselves.
-  if (config_.syncWithFolder(AppConfig::mediaFolder())) saveConfig();
+  const bool added = config_.syncWithFolder(AppConfig::mediaFolder());
+  const bool adopted = config_.adoptPresets(wantedNdiCamera(), QSettings().value(QStringLiteral("presets/fromZero")).toBool());
+  if (added || adopted) saveConfig();
   engine_->setFadeMs(config_.transitionMs);
   engine_->setStandbyText(config_.standbyText);
   sacrament_->apply(config_);
@@ -199,15 +213,21 @@ bool AppController::saveSettings(const QVariantMap& v) {
   c.standbyText = v.value(QStringLiteral("standbyText"), c.standbyText).toString().trimmed();
   c.slideSeconds = qBound(3, v.value(QStringLiteral("slideSeconds"), c.slideSeconds).toInt(), 600);
   c.transitionMs = qBound(0, v.value(QStringLiteral("fadeMs"), c.transitionMs).toInt(), 3000);
-  if (v.contains(QStringLiteral("presets"))) {
-    c.presets.clear();
-    const QVariantList list = v.value(QStringLiteral("presets")).toList();
+  const QVariantMap cameras = v.value(QStringLiteral("cameras")).toMap();
+  for (auto it = cameras.begin(); it != cameras.end(); ++it) {
+    const QVariantMap edited = it.value().toMap();
+    CameraSetup setup = c.cameraSetup(it.key());
+    setup.presets.clear();
+    const QVariantList list = edited.value(QStringLiteral("presets")).toList();
     for (const QVariant& p : list) {
       const QVariantMap m = p.toMap();
       const QString label = m.value(QStringLiteral("label")).toString().trimmed();
-      if (!label.isEmpty() && c.presets.size() < AppConfig::kMaxPresets)
-        c.presets.append({label, qBound(0, m.value(QStringLiteral("number")).toInt(), 99)});
+      if (!label.isEmpty() && setup.presets.size() < AppConfig::kMaxPresets)
+        setup.presets.append({label, qBound(0, m.value(QStringLiteral("number")).toInt(), 99)});
     }
+    setup.fromZero = edited.value(QStringLiteral("fromZero")).toBool();
+    setup.always = edited.value(QStringLiteral("always")).toBool();
+    c.cameraSetups.insert(it.key(), setup);
   }
   const AppConfig before = config_;
   config_ = c;
@@ -224,10 +244,42 @@ QString AppController::wantedNdiCamera() const {
   return QSettings().value(QStringLiteral("camera/lastSource")).toString();
 }
 
-QVariantList AppController::presets() const {
+namespace {
+QVariantList toList(const QList<PresetConfig>& presets) {
   QVariantList list;
-  for (const auto& p : config_.presets) list.append(QVariantMap{{"label", p.label}, {"number", p.number}});
+  for (const auto& p : presets) list.append(QVariantMap{{"label", p.label}, {"number", p.number}});
   return list;
+}
+}  // namespace
+
+QString AppController::presetCamera() const {
+  if (config_.localCamera) return {};
+  const QString connected = receiver_.sourceName();
+  return connected.isEmpty() ? wantedNdiCamera() : connected;
+}
+
+QVariantList AppController::presets() const {
+  const QString camera = presetCamera();
+  if (camera.isEmpty()) return {};
+  const CameraSetup setup = config_.cameraSetup(camera);
+  return setup.showPresets() ? toList(setup.presets) : QVariantList();
+}
+
+QVariantMap AppController::cameraSetup(const QString& ndiName) const {
+  const CameraSetup setup = config_.cameraSetup(ndiName);
+  return {{"presets", toList(setup.presets)}, {"fromZero", setup.fromZero}, {"always", setup.always}, {"canMove", setup.canMove}};
+}
+
+// A camera says that it can be steered a moment after connecting. Remembered, so the buttons are there
+// at once next time and don't come and go with the network.
+void AppController::rememberSteering() {
+  const QString camera = receiver_.sourceName();
+  if (camera.isEmpty() || !receiver_.ptzSupported() || config_.cameraSetup(camera).canMove) return;
+  CameraSetup setup = config_.cameraSetup(camera);
+  setup.canMove = true;
+  config_.cameraSetups.insert(camera, setup);
+  saveConfig();
+  emit presetsChanged();
 }
 
 // ---- sacrament screen library -----------------------------------------------------------------
@@ -416,13 +468,6 @@ QString AppController::saveDesign(const QString& id, const QString& title, const
   return m.id;
 }
 
-void AppController::setPresetFromZero(bool fromZero) {
-  if (fromZero == presetFromZero_) return;
-  presetFromZero_ = fromZero;
-  QSettings().setValue(QStringLiteral("presets/fromZero"), fromZero);
-  emit configChanged();
-}
-
 // ---- operator actions -------------------------------------------------------------------------
 
 void AppController::goCamera() {
@@ -453,14 +498,15 @@ void AppController::setMuted(bool muted) {
 }
 
 int AppController::presetSendNumber(int index) const {
-  if (index < 0 || index >= config_.presets.size()) return -1;
-  return qBound(0, config_.presets[index].number - (presetFromZero_ ? 1 : 0), 99);
+  const CameraSetup setup = config_.cameraSetup(presetCamera());
+  if (index < 0 || index >= setup.presets.size()) return -1;
+  return qBound(0, setup.presets[index].number - (setup.fromZero ? 1 : 0), 99);
 }
 
 bool AppController::recallPreset(int index) {
   const int n = presetSendNumber(index);
   if (n < 0) return false;
-  qCInfo(lcApp) << "operator: preset" << config_.presets[index].label << "-> NDI preset" << n;
+  qCInfo(lcApp) << "operator: preset" << config_.cameraSetup(presetCamera()).presets[index].label << "-> NDI preset" << n;
   return receiver_.recallPreset(n);
 }
 
@@ -558,6 +604,7 @@ void AppController::chooseCamera(const QString& key) {
   if (key.startsWith(kNdiKey)) {
     config_.localCamera = false;
     config_.cameraNdiName = key.mid(kNdiKey.size());
+    config_.adoptPresets(config_.cameraNdiName, QSettings().value(QStringLiteral("presets/fromZero")).toBool());
     saveConfig();
     connectWanted();
     return;
@@ -615,6 +662,7 @@ void AppController::connectNdi(const QString& name) {
     QSettings().setValue(QStringLiteral("camera/lastSource"), name);
     if (config_.cameraNdiName != name) {
       config_.cameraNdiName = name;
+      config_.adoptPresets(name, QSettings().value(QStringLiteral("presets/fromZero")).toBool());
       saveConfig();
     }
   }

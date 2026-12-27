@@ -12,6 +12,25 @@ DarkWindow {
     minimumWidth: 1120
     minimumHeight: 720
     visible: true
+    // Closing this window ends ChapelCast, also when other windows are open. Only a screen that isn't saved yet
+    // is asked about first.
+    onClosing: function (close) {
+        if (screenBuilder.visible && screenBuilder.dirty) {
+            close.accepted = false
+            screenBuilder.present()
+            screenBuilder.close()   // asks
+        } else {
+            app.closeApp()
+        }
+    }
+    Connections {
+        target: app
+        function onShowRequested() {
+            if (win.visibility === Window.Minimized) win.showNormal()
+            win.present()
+        }
+    }
+
     title: "ChapelCast" + (app.wardName !== "" ? " – " + app.wardName : "")
 
     readonly property color panel: "#1A2129"
@@ -217,14 +236,14 @@ DarkWindow {
             Label {
                 text: "Camera presets"
                 color: win.muted; font.pixelSize: 13; font.bold: true
-                visible: app.presets.length > 0 && !app.cameraIsLocal
+                visible: app.presets.length > 0
             }
             GridLayout {
                 Layout.fillWidth: true
                 columns: 5
                 columnSpacing: 10
                 rowSpacing: 10
-                visible: app.presets.length > 0 && !app.cameraIsLocal
+                visible: app.presets.length > 0
                 Repeater {
                     model: app.presets
                     delegate: BigButton {
@@ -359,7 +378,7 @@ DarkWindow {
                     }
                 }
                 Label {
-                    text: app.cameraIsLocal ? "Check the shot, then press Camera." : "Use the presets to set the shot, then press Camera."
+                    text: app.presets.length === 0 ? "Check the shot, then press Camera." : "Use the presets to set the shot, then press Camera."
                     color: win.muted; font.pixelSize: 12
                     wrapMode: Text.Wrap
                     Layout.fillWidth: true

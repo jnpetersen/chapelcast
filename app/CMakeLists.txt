@@ -22,6 +22,7 @@ qt_add_executable(ChapelCast WIN32
   src/PreviewItem.cpp src/PreviewItem.h
   src/QtMedia.cpp src/QtMedia.h
   src/SacramentSource.cpp src/SacramentSource.h
+  src/SingleInstance.cpp src/SingleInstance.h
   src/Updater.cpp src/Updater.h
   src/VirtualCamera.cpp src/VirtualCamera.h
   src/WinInstall.cpp src/WinInstall.h)
@@ -65,6 +66,7 @@ if(CHAPELCAST_BUILD_TESTS)
     src/DesignRenderer.cpp src/DesignRenderer.h
     src/DeviceChoice.cpp src/DeviceChoice.h
     src/MediaImport.cpp src/MediaImport.h
+    src/SingleInstance.cpp src/SingleInstance.h
     src/Updater.cpp src/Updater.h
     src/WinInstall.cpp src/WinInstall.h)
   target_include_directories(app_tests PRIVATE src)
@@ -90,6 +92,20 @@ if(CHAPELCAST_BUILD_TESTS)
   endif()
   add_test(NAME local_camera_tests COMMAND local_camera_tests)
   set_tests_properties(local_camera_tests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 60)
+
+  # Run by hand or by CI where the NDI Runtime is installed; passes without testing anything elsewhere.
+  qt_add_executable(ndi_tests
+    ${PROJECT_SOURCE_DIR}/tests/ndi_tests.cpp
+    src/NdiLibrary.cpp src/NdiLibrary.h
+    src/NdiReceiver.cpp src/NdiReceiver.h
+    src/WinInstall.cpp src/WinInstall.h)
+  target_include_directories(ndi_tests PRIVATE src)
+  target_include_directories(ndi_tests SYSTEM PRIVATE ${PROJECT_SOURCE_DIR}/third_party/ndi/include)
+  target_link_libraries(ndi_tests PRIVATE chapelcast_core Qt6::Gui)
+  if(WIN32)
+    target_link_libraries(ndi_tests PRIVATE advapi32 shell32 ole32 rstrtmgr wintrust crypt32)
+  endif()
+  add_test(NAME ndi_tests COMMAND ndi_tests)
 
   if(Qt6_VERSION VERSION_GREATER_EQUAL 6.8)  # older Qt can't hand us the video's sound
     qt_add_executable(media_tests

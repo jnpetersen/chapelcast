@@ -1,5 +1,7 @@
 #include "AppController.h"
+#include "NdiLibrary.h"
 #include "Prereqs.h"
+#include "SingleInstance.h"
 #include "Updater.h"
 #include "WinInstall.h"
 
@@ -16,7 +18,9 @@
 #include <QTimer>
 #include <QUrl>
 
+#include <chrono>
 #include <cstdlib>
+#include <thread>
 
 #ifdef _WIN32
 #include <windows.h>
@@ -96,6 +100,25 @@ int applyUpdate(QCoreApplication& app, const QString& installer) {
   QTimer::singleShot(0, &app, [&] { updater.install(installer); });
   return app.exec();
 }
+
+// Ends the program without waiting for anything that drivers or libraries may still be doing.
+// Everything of ours is already stopped and saved.
+[[noreturn]] void endNow(int rc) {
+#ifdef _WIN32
+  TerminateProcess(GetCurrentProcess(), static_cast<UINT>(rc));
+#endif
+  std::_Exit(rc);
+}
+
+// The window is gone, so nobody would notice if a device driver kept us here for ever, holding on to
+// the camera and the sound. This makes sure that we end.
+void endWithin(std::chrono::seconds limit, int rc) {
+  std::thread([limit, rc] {
+    std::this_thread::sleep_for(limit);
+    qCritical() << "closing took too long: ending anyway";
+    endNow(rc);
+  }).detach();
+}
 }  // namespace
 
 int main(int argc, char* argv[]) {
@@ -114,17 +137,29 @@ int main(int argc, char* argv[]) {
   WinInstall::createMutex(QStringLiteral("ChapelCastRunning"));  // the installer waits for us to close
   if (args.size() == 3 && args[1] == QLatin1String("--apply-update")) return applyUpdate(app, args[2]);
 
-  AppController controller;
-  QQmlApplicationEngine engine;
-  engine.rootContext()->setContextProperty(QStringLiteral("app"), &controller);
-  QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed, &app, [] { QCoreApplication::exit(1); },
-                   Qt::QueuedConnection);
-  engine.load(QUrl(QStringLiteral("qrc:/qt/qml/ChapelCast/qml/Main.qml")));
-  controller.start();
+  SingleInstance instance(QStringLiteral("ChapelCast"));
+  if (!instance.claim()) {
+    qInfo() << "ChapelCast is already open: showing that one";
+    return 0;
+  }
 
-  const int rc = app.exec();
+  int rc = 0;
+  {
+    AppController controller;
+    QObject::connect(&instance, &SingleInstance::showRequested, &controller, &AppController::showRequested);
+    QQmlApplicationEngine engine;
+    engine.rootContext()->setContextProperty(QStringLiteral("app"), &controller);
+    QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed, &app, [] { QCoreApplication::exit(1); },
+                     Qt::QueuedConnection);
+    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/ChapelCast/qml/Main.qml")));
+    controller.start();
+    rc = app.exec();
+    endWithin(std::chrono::seconds(5), rc);
+  }
+  NdiLibrary::unload();
+  qInfo() << "ChapelCast has closed";
 #ifdef _WIN32
   timeEndPeriod(1);
 #endif
-  return rc;
+  endNow(rc);
 }

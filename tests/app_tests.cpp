@@ -3,7 +3,11 @@
 #include "DesignRenderer.h"
 #include "DeviceChoice.h"
 #include "MediaImport.h"
+#include "SingleInstance.h"
 #include "Updater.h"
+
+#include <QCoreApplication>
+#include <QThread>
 
 #include <QDir>
 #include <QFile>
@@ -37,7 +41,6 @@ static void testConfigRoundTrip() {
   const AppConfig r = AppConfig::parse(c.toBytes(), &err);
   CHECK(err.isEmpty());
   CHECK(r.toBytes() == c.toBytes());
-  CHECK(r.presets.size() == 9 && r.presets[8].number == 9);
   CHECK(r.library.size() == 2 && r.library[0].hasText && r.library[0].design == "d1" && r.library[1].video);
 
   AppConfig::parse("{ \"ward\": ", &err);
@@ -53,7 +56,7 @@ static void testVersion1File() {
     "wardChoice":{"type":"images","images":[]}})";
   AppConfig c = AppConfig::parse(v1);
   CHECK(c.sacramentText == "Words" && c.slideSeconds == 30 && c.wardName == "W" && c.cameraNdiName == "CAM");
-  CHECK(c.presets.size() == 1 && c.presets[0].number == 31);
+  CHECK(c.sharedPresets && c.sharedPresets->size() == 1 && c.sharedPresets->at(0).number == 31);
   CHECK(c.library.size() == 3 && c.library[2].video && c.library[2].title == "V");
   CHECK(c.chosen == QStringList({"img1", "p2"}));  // "none listed" meant all
 
@@ -64,6 +67,32 @@ static void testVersion1File() {
 
   const AppConfig v = AppConfig::parse(R"({"library":{"videos":[{"id":"x","file":"x.mp4"}]},"wardChoice":{"type":"video","video":"x"}})");
   CHECK(v.chosen == QStringList({"x"}) && v.library[0].title == "x");
+}
+
+static void testPresetsPerCamera() {
+  // Settings from before 0.4: one list for every camera. It goes to the camera in use, and only to that one.
+  AppConfig c = AppConfig::parse(R"({"camera":{"ndiName":"HOME","presets":[{"label":"Organ","number":31}]},"library":[]})");
+  CHECK(!c.adoptPresets("", true) && c.sharedPresets);  // no camera known yet: kept
+  CHECK(AppConfig::parse(c.toBytes()).sharedPresets.has_value());
+  CHECK(c.adoptPresets("HOME", true) && !c.sharedPresets && !c.adoptPresets("OTHER", true));
+  CHECK(c.cameraSetup("HOME").presets.size() == 1 && c.cameraSetup("HOME").presets[0].label == "Organ" && c.cameraSetup("HOME").fromZero);
+  CHECK(c.cameraSetup("OTHER").presets.size() == 9 && !c.cameraSetup("OTHER").fromZero);
+
+  // Buttons only for cameras that can move, or when asked for.
+  CHECK(!c.cameraSetup("HOME").showPresets());
+  c.cameraSetups["HOME"].canMove = true;
+  CameraSetup other;
+  other.presets = {{"Pulpit", 4}};
+  other.always = true;
+  c.cameraSetups["OTHER"] = other;
+  c.cameraSetups["EMPTY"].presets.clear();
+  c.cameraSetups["EMPTY"].canMove = true;
+
+  const AppConfig r = AppConfig::parse(c.toBytes());
+  CHECK(r.toBytes() == c.toBytes() && !r.sharedPresets && r.cameraSetups.size() == 3);
+  CHECK(r.cameraSetup("HOME").showPresets() && r.cameraSetup("HOME").presets[0].number == 31 && r.cameraSetup("HOME").fromZero);
+  CHECK(r.cameraSetup("OTHER").showPresets() && r.cameraSetup("OTHER").presets[0].label == "Pulpit" && !r.cameraSetup("OTHER").canMove);
+  CHECK(!r.cameraSetup("EMPTY").showPresets() && r.cameraSetup("EMPTY").presets.isEmpty());
 }
 
 static void testLibraryRules() {
@@ -173,6 +202,26 @@ static void testUpdates() {
   CHECK(Updater::newest("<html>", "0.4.0").version.isEmpty());
 }
 
+static void testSingleInstance() {
+  const QString name = QStringLiteral("ChapelCast-test-%1").arg(QCoreApplication::applicationPid());
+  int shown = 0;
+  {
+    SingleInstance first(name);
+    CHECK(first.claim());
+    QObject::connect(&first, &SingleInstance::showRequested, [&] { ++shown; });
+    bool second = true;
+    QThread* t = QThread::create([&] { second = SingleInstance(name).claim(); });
+    t->start();
+    while (!t->isFinished()) QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+    delete t;
+    CHECK(!second && shown == 1);
+    // One that hangs (it doesn't handle events here) doesn't keep people out for ever.
+    CHECK(SingleInstance(name).claim(100));
+  }
+  SingleInstance later(name);
+  CHECK(later.claim());
+}
+
 static int brightness(const QImage& i, int x, int y) { return qGray(i.pixel(x, y)); }
 
 static void testDesign() {
@@ -233,10 +282,12 @@ int main(int argc, char** argv) {
   QGuiApplication app(argc, argv);
   testConfigRoundTrip();
   testVersion1File();
+  testPresetsPerCamera();
   testLibraryRules();
   testImport();
   testDevices();
   testUpdates();
+  testSingleInstance();
   testDesign();
   if (g_failures) {
     std::printf("%d check(s) failed\n", g_failures);

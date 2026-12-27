@@ -11,6 +11,7 @@ class NdiLibrary {
   // Loads and initializes the runtime. Safe to call repeatedly: it tries again until it works, so a
   // runtime installed while ChapelCast is open is picked up.
   static bool load();
+  static void unload();  // at the very end, when nothing uses NDI any more
   // The NDI function table, or nullptr if load() failed.
   static const NDIlib_v6* api();
   // Human-readable reason when load() failed.

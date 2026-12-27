@@ -16,9 +16,36 @@ Q_LOGGING_CATEGORY(lcConfig, "chapelcast.config")
 
 namespace {
 
+QJsonArray presetsToJson(const QList<PresetConfig>& list) {
+  QJsonArray a;
+  for (const auto& p : list) a.append(QJsonObject{{"label", p.label}, {"number", p.number}});
+  return a;
+}
+
+QList<PresetConfig> presetsFromJson(const QJsonValue& value) {
+  QList<PresetConfig> list;
+  for (const QJsonValue& v : value.toArray()) {
+    if (list.size() >= AppConfig::kMaxPresets) break;
+    const QJsonObject p = v.toObject();
+    list.append({p.value("label").toString(), qBound(0, p.value("number").toInt(), 99)});
+  }
+  return list;
+}
+
 QJsonObject toJson(const AppConfig& c) {
-  QJsonArray presets;
-  for (const auto& p : c.presets) presets.append(QJsonObject{{"label", p.label}, {"number", p.number}});
+  QJsonObject setups;
+  for (auto it = c.cameraSetups.begin(); it != c.cameraSetups.end(); ++it)
+    setups.insert(it.key(), QJsonObject{{"presets", presetsToJson(it->presets)},
+                                        {"countsFromZero", it->fromZero},
+                                        {"canMove", it->canMove},
+                                        {"alwaysShowPresets", it->always}});
+  QJsonObject camera{{"type", c.localCamera ? "local" : "ndi"},
+                     {"ndiName", c.cameraNdiName},
+                     {"localId", c.localCameraId},
+                     {"localName", c.localCameraName},
+                     {"soundId", c.soundId},
+                     {"soundName", c.soundName}};
+  if (c.sharedPresets) camera.insert("presets", presetsToJson(*c.sharedPresets));
   QJsonArray library;
   for (const auto& m : c.library) {
     QJsonObject o{{"id", m.id}, {"type", m.video ? "video" : "picture"}, {"title", m.title}, {"file", m.file}};
@@ -35,14 +62,8 @@ QJsonObject toJson(const AppConfig& c) {
                    {"slideSeconds", c.slideSeconds},
                    {"slideFadeSeconds", c.slideFadeSeconds},
                    {"transitionMs", c.transitionMs}}},
-      {"camera", 
-       QJsonObject{{"type", c.localCamera ? "local" : "ndi"},
-                   {"ndiName", c.cameraNdiName},
-                   {"localId", c.localCameraId},
-                   {"localName", c.localCameraName},
-                   {"soundId", c.soundId},
-                   {"soundName", c.soundName},
-                   {"presets", presets}}},
+      {"camera", camera},
+      {"ndiCameras", setups},
       {"library", library},
       {"chosen", QJsonArray::fromStringList(c.chosen)},
   };
@@ -102,10 +123,16 @@ AppConfig fromJson(const QJsonObject& o) {
                   !(c.localCameraId.isEmpty() && c.localCameraName.isEmpty());
   c.soundId = camera.value("soundId").toString();
   c.soundName = camera.value("soundName").toString();
-  for (const QJsonValue& v : camera.value("presets").toArray()) {
-    const QJsonObject p = v.toObject();
-    if (c.presets.size() >= AppConfig::kMaxPresets) break;
-    c.presets.append({p.value("label").toString(), qBound(0, p.value("number").toInt(), 99)});
+  if (camera.contains("presets")) c.sharedPresets = presetsFromJson(camera.value("presets"));
+  const QJsonObject setups = o.value("ndiCameras").toObject();
+  for (auto it = setups.begin(); it != setups.end(); ++it) {
+    const QJsonObject v = it.value().toObject();
+    CameraSetup setup;
+    if (v.contains("presets")) setup.presets = presetsFromJson(v.value("presets"));
+    setup.fromZero = v.value("countsFromZero").toBool();
+    setup.canMove = v.value("canMove").toBool();
+    setup.always = v.value("alwaysShowPresets").toBool();
+    c.cameraSetups.insert(it.key(), setup);
   }
 
   if (o.value("library").isObject()) {
@@ -151,13 +178,27 @@ bool AppConfig::isVideoFile(const QString& name) {
   return ext.contains(QFileInfo(name).suffix().toLower());
 }
 
-AppConfig AppConfig::defaults() {
-  AppConfig c;
+QList<PresetConfig> CameraSetup::standardPresets() {
   const QStringList labels = {QStringLiteral("Pulpit"), QStringLiteral("Wide"),  QStringLiteral("Stand"),
                               QStringLiteral("Choir"),  QStringLiteral("Table"), QStringLiteral("Organ"),
                               QStringLiteral("Left"),   QStringLiteral("Right"), QStringLiteral("Congregation")};
-  for (int i = 0; i < labels.size(); ++i) c.presets.append({labels[i], i + 1});
-  return c;
+  QList<PresetConfig> list;
+  for (int i = 0; i < labels.size(); ++i) list.append({labels[i], i + 1});
+  return list;
+}
+
+AppConfig AppConfig::defaults() { return {}; }
+
+bool AppConfig::adoptPresets(const QString& ndiName, bool fromZero) {
+  if (!sharedPresets || ndiName.isEmpty()) return false;
+  if (!cameraSetups.contains(ndiName)) {
+    CameraSetup setup;
+    setup.presets = *sharedPresets;
+    setup.fromZero = fromZero;
+    cameraSetups.insert(ndiName, setup);
+  }
+  sharedPresets.reset();
+  return true;
 }
 
 AppConfig AppConfig::parse(const QByteArray& json, QString* error) {
@@ -189,7 +230,7 @@ AppConfig AppConfig::load(QString* error) {
   }
   const AppConfig c = parse(f.readAll(), error);
   qCInfo(lcConfig) << "loaded settings:" << c.library.size() << "pictures/videos," << c.chosen.size() << "chosen,"
-                   << c.presets.size() << "presets";
+                   << c.cameraSetups.size() << "camera(s) with presets";
   return c;
 }
 

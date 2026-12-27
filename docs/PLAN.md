@@ -6,7 +6,7 @@ broadcasts. It feeds the chapel camera (NDI, USB, built-in or a capture card) in
 *ChapelCast is not an official product of The Church of Jesus Christ of Latter-day Saints.*
 
 **Standalone means:** no accounts, no server, no website and no check-ins. Every setting, picture and video is on the
-computer, in `Documents\ChapelCast`. The internet is used only when someone presses "Install for me" in Setup.
+computer, in `Documents\ChapelCast`. The internet is used only for "Install for me" in Setup, and to ask GitHub for new versions (can be switched off).
 (An earlier plan had an online service for stakes. It was dropped in December 2026.)
 
 ## 1. What it does

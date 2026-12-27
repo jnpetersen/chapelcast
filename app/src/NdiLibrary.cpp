@@ -73,6 +73,13 @@ bool NdiLibrary::load() {
   return false;
 }
 
+// NDI has its own threads. They must be ended by NDI itself, or they can keep the program from ending.
+void NdiLibrary::unload() {
+  QMutexLocker lock(&g_mutex);
+  if (g_api) g_api->destroy();
+  g_api = nullptr;
+}
+
 const NDIlib_v6* NdiLibrary::api() {
   QMutexLocker lock(&g_mutex);
   return g_api;

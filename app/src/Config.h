@@ -5,12 +5,26 @@
 
 #include <QByteArray>
 #include <QList>
+#include <QMap>
 #include <QString>
 #include <QStringList>
+
+#include <optional>
 
 struct PresetConfig {
   QString label;
   int number = 0;  // NDI preset number sent to the camera
+};
+
+// The preset buttons of one NDI camera, kept under its NDI name so each building has its own.
+struct CameraSetup {
+  QList<PresetConfig> presets = standardPresets();
+  bool fromZero = false;  // the camera counts presets from 0
+  bool canMove = false;   // it has said that it can be steered (remembered: it takes a moment to say so)
+  bool always = false;    // show the buttons even if it never says so
+
+  bool showPresets() const { return (canMove || always) && !presets.isEmpty(); }
+  static QList<PresetConfig> standardPresets();
 };
 
 // A picture or video that can be shown as the sacrament screen.
@@ -42,7 +56,12 @@ struct AppConfig {
   QString soundId;           // local cameras: the microphone to use; kNoSound = chosen to be silent,
   QString soundName;         // empty = not chosen yet
   static constexpr const char* kNoSound = "none";
-  QList<PresetConfig> presets;
+  QMap<QString, CameraSetup> cameraSetups;            // by NDI name
+  std::optional<QList<PresetConfig>> sharedPresets;  // from versions before 0.4, until adoptPresets()
+
+  CameraSetup cameraSetup(const QString& ndiName) const { return cameraSetups.value(ndiName); }
+  // Gives the old one-list-for-all presets to the camera they were made for. True if anything changed.
+  bool adoptPresets(const QString& ndiName, bool fromZero);
 
   QList<MediaItem> library;
   QStringList chosen;  // what the sacrament screen shows: one video, or pictures in order

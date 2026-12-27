@@ -68,8 +68,17 @@ void NdiReceiver::run() {
   auto recv = static_cast<NDIlib_recv_instance_t>(recv_);
   std::vector<float> converted;
   bool loggedFormat = false;
+  int64_t nextPtzCheckNs = 0;
 
   while (running_) {
+    // Some cameras say that they can be steered only a while after connecting.
+    if (!ptzSupported_ && steadyNowNs() >= nextPtzCheckNs) {
+      nextPtzCheckNs = steadyNowNs() + 1000000000;
+      if (ndi->recv_ptz_is_supported(recv)) {
+        ptzSupported_ = true;
+        qCInfo(lcNdi) << "camera supports PTZ over NDI";
+      }
+    }
     NDIlib_video_frame_v2_t video;
     NDIlib_audio_frame_v3_t audio;
     NDIlib_metadata_frame_t meta;
@@ -109,12 +118,6 @@ void NdiReceiver::run() {
       }
       case NDIlib_frame_type_metadata:
         ndi->recv_free_metadata(recv, &meta);
-        break;
-      case NDIlib_frame_type_status_change:
-        if (!ptzSupported_ && ndi->recv_ptz_is_supported(recv)) {
-          ptzSupported_ = true;
-          qCInfo(lcNdi) << "camera supports PTZ over NDI";
-        }
         break;
       default:
         break;

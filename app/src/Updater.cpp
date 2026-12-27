@@ -233,7 +233,7 @@ void Updater::waitForInstaller() {
   if (WinInstall::mutexExists(QStringLiteral("ChapelCastUpdating"))) {
     installTimer_.stop();
     qCInfo(lcUpdate) << "the installer is running: closing for the update";
-    QCoreApplication::quit();
+    QCoreApplication::exit(0);  // not quit(): an open window could refuse that
     return;
   }
   if (WinInstall::isRunning(installer_)) return;
