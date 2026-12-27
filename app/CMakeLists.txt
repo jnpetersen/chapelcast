@@ -22,6 +22,7 @@ qt_add_executable(ChapelCast WIN32
   src/PreviewItem.cpp src/PreviewItem.h
   src/QtMedia.cpp src/QtMedia.h
   src/SacramentSource.cpp src/SacramentSource.h
+  src/Updater.cpp src/Updater.h
   src/VirtualCamera.cpp src/VirtualCamera.h
   src/WinInstall.cpp src/WinInstall.h)
 
@@ -40,14 +41,15 @@ qt_add_qml_module(ChapelCast
     qml/SacramentPanel.qml
     qml/SettingsWindow.qml
     qml/SetupWindow.qml
-    qml/StatusWindow.qml)
+    qml/StatusWindow.qml
+    qml/UpdateWindow.qml)
 
 target_include_directories(ChapelCast PRIVATE src)
 target_include_directories(ChapelCast SYSTEM PRIVATE ${PROJECT_SOURCE_DIR}/third_party/ndi/include)
 target_compile_definitions(ChapelCast PRIVATE CHAPELCAST_VERSION="${PROJECT_VERSION}")
 target_link_libraries(ChapelCast PRIVATE chapelcast_core Qt6::Quick Qt6::QuickControls2 Qt6::Multimedia Qt6::Network)
 if(WIN32)
-  target_link_libraries(ChapelCast PRIVATE winmm advapi32 shell32 ole32 wintrust crypt32
+  target_link_libraries(ChapelCast PRIVATE winmm advapi32 shell32 ole32 rstrtmgr wintrust crypt32
     Qt6::MultimediaPrivate)  # AudioDevices.cpp: fresh device list
   set_target_properties(ChapelCast PROPERTIES OUTPUT_NAME ChapelCast)
 endif()
@@ -62,9 +64,14 @@ if(CHAPELCAST_BUILD_TESTS)
     src/Config.cpp src/Config.h
     src/DesignRenderer.cpp src/DesignRenderer.h
     src/DeviceChoice.cpp src/DeviceChoice.h
-    src/MediaImport.cpp src/MediaImport.h)
+    src/MediaImport.cpp src/MediaImport.h
+    src/Updater.cpp src/Updater.h
+    src/WinInstall.cpp src/WinInstall.h)
   target_include_directories(app_tests PRIVATE src)
-  target_link_libraries(app_tests PRIVATE chapelcast_core Qt6::Quick)
+  target_link_libraries(app_tests PRIVATE chapelcast_core Qt6::Quick Qt6::Network)
+  if(WIN32)
+    target_link_libraries(app_tests PRIVATE advapi32 shell32 ole32 rstrtmgr wintrust crypt32)
+  endif()
   add_test(NAME app_tests COMMAND app_tests)
   if(NOT WIN32)  # on Windows the offscreen platform has no fonts
     set_tests_properties(app_tests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")

@@ -125,15 +125,23 @@ DarkWindow {
                 elide: Text.ElideRight
                 Layout.fillWidth: true
             }
+            ActionButton {
+                id: updateButton
+                visible: app.updates.available
+                primary: true
+                implicitHeight: 34
+                text: "Update available"
+                onClicked: updateWindow.present()
+            }
             SmallButton { id: sacramentButton; text: "Sacrament screen…"; onClicked: sacramentPanel.openPanel() }
             SmallButton { text: "Settings"; onClicked: settingsWindow.present() }
             SmallButton { text: "Setup"; onClicked: setupWindow.present() }
             SmallButton { text: "Status"; onClicked: win.showStatus() }
         }
-        // Covers the name area only, so the two buttons stay usable.
+        // Covers the name area only, so the buttons stay usable.
         Rectangle {
             anchors { left: parent.left; top: parent.top; bottom: parent.bottom }
-            width: topBarRow.x + sacramentButton.x - 12
+            width: topBarRow.x + (updateButton.visible ? updateButton.x : sacramentButton.x) - 12
             visible: win.banner !== null
             color: win.banner && win.banner.level === "bad" ? win.live : win.warn
             Label {
@@ -388,6 +396,7 @@ DarkWindow {
     StatusWindow { id: statusWindow }
     SettingsWindow { id: settingsWindow }
     SetupWindow { id: setupWindow }
+    UpdateWindow { id: updateWindow }
     ScreenBuilder { id: screenBuilder; onSaved: function (id, use) { sacramentPanel.screenSaved(id, use) } }
     SacramentPanel { id: sacramentPanel; builder: screenBuilder }
 

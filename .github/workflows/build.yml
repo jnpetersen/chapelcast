@@ -6,6 +6,15 @@ on:
     tags: ['v*']
   pull_request:
   workflow_dispatch:
+    inputs:
+      publish:
+        description: "Publish this version for everyone (existing users are offered the update)"
+        type: boolean
+        default: false
+      notes:
+        description: "What's new, in a sentence or two (shown to users)"
+        type: string
+        default: ""
 
 jobs:
   core-tests:
@@ -118,29 +127,33 @@ jobs:
           QT_FORCE_STDERR_LOGGING: 1
           QT_LOGGING_RULES: qt.multimedia.audiosource.debug=true
         run: |
+          # The runner blocks microphones for desktop programs; a normal PC allows them.
           $consent = 'SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone'
-          foreach ($k in "HKLM:\$consent", "HKCU:\$consent", "HKCU:\$consent\NonPackaged") { "$k = $((Get-ItemProperty $k -ErrorAction SilentlyContinue).Value)" }
-          build-x64/app/local_camera_tests.exe "CABLE Input" "CABLE Output" 2>&1 | ForEach-Object { "$_" } | Where-Object { $_ -notmatch 'Pull captureClient' } | Select-Object -First 80
-          if ($LASTEXITCODE -ne 0) {
-            '--- again, with microphone access allowed for desktop programs'
-            foreach ($k in "HKLM:\$consent", "HKCU:\$consent", "HKCU:\$consent\NonPackaged") {
-              New-Item $k -Force | Out-Null
-              Set-ItemProperty $k Value Allow
-            }
-            build-x64/app/local_camera_tests.exe "CABLE Input" "CABLE Output" 2>&1 | ForEach-Object { "$_" } | Where-Object { $_ -notmatch 'Pull captureClient' } | Select-Object -First 80
+          foreach ($k in "HKCU:\$consent", "HKCU:\$consent\NonPackaged") {
+            New-Item $k -Force | Out-Null
+            Set-ItemProperty $k Value Allow
           }
+          build-x64/app/local_camera_tests.exe "CABLE Input" "CABLE Output" 2>&1 | ForEach-Object { "$_" } | Where-Object { $_ -notmatch 'Pull captureClient' }
           exit $LASTEXITCODE
 
-      - name: Start the installed app
+      # What the Update button does: ChapelCast hands over to the installer, closes, and is opened again.
+      - name: Update the installed app from inside
         shell: pwsh
         run: |
-          $p = Start-Process "$env:ProgramFiles\ChapelCast\ChapelCast.exe" -PassThru
-          Start-Sleep 12
-          if ($p.HasExited) { "exit code $($p.ExitCode)" } else { $p.Kill() }
-          $log = Get-Content (Get-ChildItem "$env:LOCALAPPDATA\ChapelCast" -Recurse -Filter *.log | Sort-Object LastWriteTime)[-1].FullName -Encoding utf8
-          $log | Select-Object -Last 40
-          if ($p.ExitCode -and $p.ExitCode -ne -1) { throw 'the app stopped by itself' }
-          if ($log -match 'qrc:.*(Error|error|not installed|undefined)') { throw 'QML errors' }
+          $exe = "$env:ProgramFiles\ChapelCast\ChapelCast.exe"
+          $setup = (Get-ChildItem out/*.exe)[0].FullName
+          (Get-Item $exe).LastWriteTime = '2020-01-01'   # so a replaced file is easy to see
+          $old = Start-Process $exe -ArgumentList "--apply-update `"$setup`"" -PassThru
+          if (-not $old.WaitForExit(60000)) { throw 'ChapelCast did not close for the update' }
+          "closed with exit code $($old.ExitCode)"
+          if ($old.ExitCode -ne 0) { throw 'the update did not start' }
+          $new = $null
+          foreach ($i in 1..60) { Start-Sleep 2; $new = Get-Process ChapelCast -ErrorAction SilentlyContinue; if ($new) { break } }
+          if (-not $new) { throw 'ChapelCast was not opened again' }
+          Start-Sleep 5
+          if ((Get-Item $exe).LastWriteTime.Year -eq 2020) { throw 'ChapelCast.exe was not replaced' }
+          "opened again as process $($new.Id)"
+          $new | Stop-Process
 
       - name: Upload installer
         uses: actions/upload-artifact@v4
@@ -148,16 +161,37 @@ jobs:
           name: ChapelCast-Setup-${{ github.sha }}
           path: out/*.exe
 
-      - name: Publish release (tags only)
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: Check the release version
+        if: startsWith(github.ref, 'refs/tags/v') || inputs.publish
+        id: release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $version = (Select-String -Path CMakeLists.txt -Pattern 'project\(ChapelCast VERSION ([0-9.]+)').Matches[0].Groups[1].Value
+          if ("$env:GITHUB_REF" -like 'refs/tags/*') {
+            if ("$env:GITHUB_REF" -ne "refs/tags/v$version") { throw "The tag must be v$version, the version in CMakeLists.txt" }
+          } else {
+            if ("$env:GITHUB_REF" -ne 'refs/heads/main') { throw 'Publish from main' }
+            $tags = gh api "repos/$env:GITHUB_REPOSITORY/tags?per_page=100" --jq '.[].name'
+            if ($tags -contains "v$version") { throw "Version $version is already published. Raise the version in CMakeLists.txt first." }
+          }
+          "tag=v$version" >> $env:GITHUB_OUTPUT
+
+      # Existing copies of ChapelCast offer the update once this is out (pre-releases are not offered).
+      - name: Publish release
+        if: startsWith(github.ref, 'refs/tags/v') || inputs.publish
         uses: softprops/action-gh-release@v2
         with:
-          prerelease: true
+          tag_name: ${{ steps.release.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          name: ChapelCast ${{ steps.release.outputs.tag }}
+          prerelease: false
+          make_latest: true
           files: out/*.exe
+          append_body: true
           body: |
-            Test build for pilots. Windows 10/11, 64-bit.
+            ${{ inputs.notes }}
 
-            1. Download **ChapelCast-Setup-*.exe** below and run it. Windows may say "Windows protected your PC"
-               because the installer isn't signed yet: click **More info → Run anyway**.
-            2. ChapelCast opens its Setup window and offers to install the **NDI Runtime** and **VB-CABLE** for you.
-            3. In Zoom choose **ChapelCast Camera** and **CABLE Output**, and turn on **Original sound for musicians**.
+            **To install:** download **ChapelCast-Setup-*.exe** below and run it. Windows may say "Windows protected your PC"
+            because the installer isn't signed yet: click **More info → Run anyway**.

@@ -3,14 +3,17 @@
 #ifdef _WIN32
 
 #include <QDir>
+#include <QFileInfo>
 
 #include <windows.h>
 //
+#include <restartmanager.h>
 #include <shellapi.h>
 #include <softpub.h>
 #include <wincrypt.h>
 #include <wintrust.h>
 
+#include <string>
 #include <vector>
 
 namespace {
@@ -86,6 +89,60 @@ WinInstall::RunResult WinInstall::runElevated(const QString& program, const QStr
   return r;
 }
 
+void* WinInstall::start(const QString& program, const QString& arguments, QString* error) {
+  const QString native = QDir::toNativeSeparators(program);
+  SHELLEXECUTEINFOW info{};
+  info.cbSize = sizeof(info);
+  info.fMask = SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC;
+  info.lpFile = w(native);
+  info.lpParameters = w(arguments);
+  info.nShow = SW_SHOWNORMAL;
+  if (ShellExecuteExW(&info) && info.hProcess) return info.hProcess;
+  if (error) *error = QStringLiteral("Windows could not start it (error %1)").arg(GetLastError());
+  return nullptr;
+}
+
+bool WinInstall::isRunning(void* handle) { return handle && WaitForSingleObject(handle, 0) == WAIT_TIMEOUT; }
+void WinInstall::closeHandle(void* handle) {
+  if (handle) CloseHandle(handle);
+}
+
+bool WinInstall::mutexExists(const QString& name) {
+  const HANDLE h = OpenMutexW(SYNCHRONIZE, FALSE, w(name));
+  if (h) {
+    CloseHandle(h);
+    return true;
+  }
+  return GetLastError() == ERROR_ACCESS_DENIED;  // it's there, but belongs to an administrator's program
+}
+
+void WinInstall::createMutex(const QString& name) { CreateMutexW(nullptr, FALSE, w(name)); }
+
+QStringList WinInstall::programsUsing(const QStringList& files) {
+  QStringList names;
+  std::vector<std::wstring> paths;
+  for (const QString& f : files)
+    if (QFileInfo::exists(f)) paths.push_back(QDir::toNativeSeparators(f).toStdWString());
+  std::vector<LPCWSTR> list;
+  for (const std::wstring& p : paths) list.push_back(p.c_str());
+  DWORD session = 0;
+  WCHAR key[CCH_RM_SESSION_KEY + 1] = {};
+  if (list.empty() || RmStartSession(&session, 0, key) != ERROR_SUCCESS) return names;
+  if (RmRegisterResources(session, static_cast<UINT>(list.size()), list.data(), 0, nullptr, 0, nullptr) == ERROR_SUCCESS) {
+    UINT needed = 0, count = 32;
+    std::vector<RM_PROCESS_INFO> info(count);
+    DWORD reasons = 0;
+    if (RmGetList(session, &needed, &count, info.data(), &reasons) == ERROR_SUCCESS)
+      for (UINT i = 0; i < count; ++i) {
+        if (info[i].Process.dwProcessId == GetCurrentProcessId()) continue;
+        const QString name = QString::fromWCharArray(info[i].strAppName);
+        if (!name.isEmpty() && !names.contains(name)) names << name;
+      }
+  }
+  RmEndSession(session);
+  return names;
+}
+
 bool WinInstall::extractZip(const QString& zip, const QString& folder, QString* error) {
   wchar_t sys[MAX_PATH] = {};
   GetSystemDirectoryW(sys, MAX_PATH);
@@ -119,6 +176,16 @@ QString WinInstall::machineEnvironment(const QString& name) {
 }
 
 #else
+
+void* WinInstall::start(const QString&, const QString&, QString* error) {
+  if (error) *error = QStringLiteral("Updating works on Windows only");
+  return nullptr;
+}
+bool WinInstall::isRunning(void*) { return false; }
+void WinInstall::closeHandle(void*) {}
+bool WinInstall::mutexExists(const QString&) { return false; }
+void WinInstall::createMutex(const QString&) {}
+QStringList WinInstall::programsUsing(const QStringList&) { return {}; }
 
 bool WinInstall::verifySignature(const QString&, QString*, QString* error) {
   if (error) *error = QStringLiteral("Only available on Windows");

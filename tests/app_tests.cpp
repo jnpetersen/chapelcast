@@ -3,6 +3,7 @@
 #include "DesignRenderer.h"
 #include "DeviceChoice.h"
 #include "MediaImport.h"
+#include "Updater.h"
 
 #include <QDir>
 #include <QFile>
@@ -149,6 +150,29 @@ static void testDevices() {
   CHECK(!AppConfig::parse(R"({"version":2,"camera":{"ndiName":"CAM"}})").localCamera);  // 0.3.0 file
 }
 
+static void testUpdates() {
+  const auto release = [](const char* tag, const char* version, const char* extra = "", const char* host = "https://github.com/jnpetersen/chapelcast/releases/download/") {
+    return QStringLiteral(R"({"tag_name":"%1","body":" Notes %2 ","draft":false,"prerelease":false%3,"assets":[{"name":"notes.txt"},
+      {"name":"ChapelCast-Setup-%2.exe","size":123,"digest":"sha256:%4","browser_download_url":"%5%1/ChapelCast-Setup-%2.exe"}]})")
+        .arg(QLatin1String(tag), QLatin1String(version), QLatin1String(extra), QString(64, QLatin1Char('a')), QLatin1String(host));
+  };
+  const auto newest = [](const QStringList& releases, const char* current) {
+    return Updater::newest("[" + releases.join(QLatin1Char(',')).toUtf8() + "]", QLatin1String(current));
+  };
+  const Release r = newest({release("v0.4.0", "0.4.0"), release("v0.10.0", "0.10.0"), release("v0.5.0", "0.5.0")}, "0.4.0");
+  CHECK(r.version == "0.10.0" && r.notes == "Notes 0.10.0" && r.size == 123 && r.sha256.size() == 64 && r.url.endsWith("/v0.10.0/ChapelCast-Setup-0.10.0.exe"));
+  // The first release was tagged v2.0 but holds 0.2.0: not newer.
+  CHECK(newest({release("v2.0", "0.2.0")}, "0.4.0").version.isEmpty());
+  CHECK(newest({release("v0.4.0", "0.4.0")}, "0.4.0").version.isEmpty());
+  CHECK(newest({release("v0.5.0", "0.5.0", R"(,"prerelease":true)")}, "0.4.0").version.isEmpty());
+  CHECK(newest({release("v0.5.0", "0.5.0", R"(,"draft":true)")}, "0.4.0").version.isEmpty());
+  CHECK(newest({release("v0.5.0", "0.5.0", "", "https://example.com/")}, "0.4.0").version.isEmpty());
+  // Published, but the installer isn't attached yet; or no fingerprint; or not an answer at all.
+  CHECK(Updater::newest(R"([{"tag_name":"v0.5.0","assets":[]}])", "0.4.0").version.isEmpty());
+  CHECK(Updater::newest(R"([{"assets":[{"name":"ChapelCast-Setup-0.5.0.exe","browser_download_url":"https://github.com/jnpetersen/chapelcast/releases/download/x"}]}])", "0.4.0").version.isEmpty());
+  CHECK(Updater::newest("<html>", "0.4.0").version.isEmpty());
+}
+
 static int brightness(const QImage& i, int x, int y) { return qGray(i.pixel(x, y)); }
 
 static void testDesign() {
@@ -212,6 +236,7 @@ int main(int argc, char** argv) {
   testLibraryRules();
   testImport();
   testDevices();
+  testUpdates();
   testDesign();
   if (g_failures) {
     std::printf("%d check(s) failed\n", g_failures);

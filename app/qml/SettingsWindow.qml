@@ -149,11 +149,31 @@ DarkWindow {
                 GridLayout {
                     columns: 2
                     columnSpacing: 12
-                    Layout.bottomMargin: 16
                     Label { text: "Seconds per picture"; color: win.muted }
                     SpinBox { id: slideSeconds; from: 3; to: 600; editable: true; implicitHeight: 36 }
                     Label { text: "Crossfade (milliseconds)"; color: win.muted }
                     SpinBox { id: fade; from: 0; to: 3000; stepSize: 250; editable: true; implicitHeight: 36 }
+                }
+
+                Heading { text: "New versions" }
+                CheckBox {
+                    text: "Tell me when there is a new version (asks GitHub; nothing installs by itself)"
+                    checked: app.updates.automatic
+                    onToggled: app.updates.automatic = checked
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    Layout.bottomMargin: 16
+                    spacing: 10
+                    ActionButton {
+                        text: app.updates.available ? "See the new version" : "Check now"
+                        enabled: app.updates.state !== "checking"
+                        onClicked: app.updates.available ? updateWindow.present() : app.updates.check()
+                    }
+                    Small {
+                        text: "You have " + app.version + ". " + (app.updates.available ? "Version " + app.updates.version + " is available."
+                              : app.updates.state === "checking" ? "Checking…" : app.updates.message)
+                    }
                 }
             }
         }

@@ -1,5 +1,7 @@
 #include "AppController.h"
 #include "Prereqs.h"
+#include "Updater.h"
+#include "WinInstall.h"
 
 #include <QDateTime>
 #include <QDir>
@@ -83,6 +85,17 @@ int installOnly(QCoreApplication& app, const QString& id) {
   app.exec();
   return rc;
 }
+
+// "ChapelCast --apply-update <installer>": what the Update button does once the download is checked.
+// Used by the automated Windows test.
+int applyUpdate(QCoreApplication& app, const QString& installer) {
+  Updater updater;
+  QObject::connect(&updater, &Updater::changed, &app, [&] {
+    if (updater.state() == QLatin1String("failed")) app.exit(1);
+  });
+  QTimer::singleShot(0, &app, [&] { updater.install(installer); });
+  return app.exec();
+}
 }  // namespace
 
 int main(int argc, char* argv[]) {
@@ -97,6 +110,9 @@ int main(int argc, char* argv[]) {
   setUpLogging();
   const QStringList args = app.arguments();
   if (args.size() == 3 && args[1] == QLatin1String("--install")) return installOnly(app, args[2]);
+
+  WinInstall::createMutex(QStringLiteral("ChapelCastRunning"));  // the installer waits for us to close
+  if (args.size() == 3 && args[1] == QLatin1String("--apply-update")) return applyUpdate(app, args[2]);
 
   AppController controller;
   QQmlApplicationEngine engine;

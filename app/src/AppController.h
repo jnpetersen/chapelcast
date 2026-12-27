@@ -11,6 +11,7 @@
 #include "Prereqs.h"
 #include "PreviewItem.h"
 #include "SacramentSource.h"
+#include "Updater.h"
 
 #include <chapelcast/Mixer.h>
 
@@ -32,6 +33,7 @@ class AppController : public QObject {
   QML_UNCREATABLE("Provided by the application")
 
   Q_PROPERTY(Prereqs* setup READ setup CONSTANT)
+  Q_PROPERTY(Updater* updates READ updates CONSTANT)
 
   // Settings (one file on this computer)
   Q_PROPERTY(QString wardName READ wardName NOTIFY configChanged)
@@ -97,6 +99,7 @@ class AppController : public QObject {
   void start();
 
   Prereqs* setup() { return &setup_; }
+  Updater* updates() { return &updater_; }
 
   QString wardName() const { return config_.wardName; }
   QString buildingName() const { return config_.buildingName; }
@@ -233,6 +236,7 @@ class AppController : public QObject {
   AudioOutput* audio_;
   LocalListen* listen_;
   Prereqs setup_;
+  Updater updater_;
   QTimer meterTimer_;
   QTimer statusTimer_;
   QStringList sources_;  // NDI cameras on the network

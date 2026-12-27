@@ -66,6 +66,7 @@ AppController::AppController(QObject* parent)
   connect(&statusTimer_, &QTimer::timeout, this, [this] {
     local_->poll();
     listen_->poll();
+    updater_.setBlocked(engine_->zoomConnected());
     if (++ticks_ % 3 == 0) refreshLocalDevices();
     emit statusChanged();
   });
@@ -103,6 +104,7 @@ void AppController::start() {
   started_ = true;
   refreshLocalDevices();
   connectWanted();
+  updater_.start();
   setup_.recheck();  // starts the camera search if NDI is there, see onInstalled()
   meterTimer_.start();
   statusTimer_.start();
