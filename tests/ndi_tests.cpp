@@ -91,6 +91,7 @@ static bool within(int ms, F done) {
 }
 
 int main(int argc, char* argv[]) {
+  std::setvbuf(stdout, nullptr, _IONBF, 0);  // so that a crash doesn't swallow the output
   QCoreApplication app(argc, argv);
   const QStringList args = app.arguments();
   if (!NdiLibrary::load()) {

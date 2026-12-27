@@ -143,6 +143,7 @@ jobs:
           $out = build-x64/app/ndi_tests.exe 2>&1 | ForEach-Object { "$_" }
           $rc = $LASTEXITCODE
           $out
+          "exit code $rc"
           if ($rc -ne 0 -or "$out" -notmatch 'NDI tests passed') { throw 'the NDI camera test failed' }
 
       # Closing the window must end the program, also with a camera running.
@@ -185,6 +186,7 @@ jobs:
           $first.CloseMainWindow() | Out-Null
           if (-not $first.WaitForExit(10000)) { 'STILL RUNNING'; $failed = $true; $first | Stop-Process -Force }
           & $log | Select-Object -Last 60
+          if (& $log | Select-String 'took too long') { 'something was in the way of closing'; $failed = $true }
           if (-not (& $log | Select-String 'on air: camera')) { 'the camera was never on air'; $failed = $true }
           if (-not (& $log | Select-String 'supports PTZ')) { 'the camera was not recognised as steerable'; $failed = $true }
           $camera | Stop-Process -ErrorAction SilentlyContinue
