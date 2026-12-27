@@ -34,6 +34,7 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0
 PrivilegesRequired=admin
+SetupIconFile=..\..\app\icon\chapelcast.ico
 UninstallDisplayIcon={app}\ChapelCast.exe
 ; Zoom keeps the camera DLL loaded: ask to close it (and ChapelCast) before updating.
 CloseApplications=yes

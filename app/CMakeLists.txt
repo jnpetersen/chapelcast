@@ -53,6 +53,8 @@ if(WIN32)
   target_link_libraries(ChapelCast PRIVATE winmm advapi32 shell32 ole32 rstrtmgr wintrust crypt32
     Qt6::MultimediaPrivate)  # AudioDevices.cpp: fresh device list
   set_target_properties(ChapelCast PROPERTIES OUTPUT_NAME ChapelCast)
+  configure_file(icon/chapelcast.rc.in ${CMAKE_CURRENT_BINARY_DIR}/chapelcast.rc @ONLY)
+  target_sources(ChapelCast PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/chapelcast.rc)
 endif()
 
 install(TARGETS ChapelCast RUNTIME DESTINATION .)

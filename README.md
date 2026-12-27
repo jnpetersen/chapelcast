@@ -1,3 +1,5 @@
+<img src="docs/images/icon.png" alt="" width="96">
+
 # ChapelCast
 
 **A free Windows app for the volunteers who run chapel broadcasts on Zoom.** Your chapel camera goes into Zoom as an

@@ -136,6 +136,21 @@ jobs:
           build-x64/app/local_camera_tests.exe "CABLE Input" "CABLE Output" 2>&1 | ForEach-Object { "$_" } | Where-Object { $_ -notmatch 'Pull captureClient' }
           exit $LASTEXITCODE
 
+      - name: Check the icon and program details
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Drawing
+          foreach ($f in "$env:ProgramFiles\ChapelCast\ChapelCast.exe", (Get-ChildItem out/*.exe)[0].FullName) {
+            $icon = [System.Drawing.Icon]::ExtractAssociatedIcon($f).ToBitmap()
+            $c = $icon.GetPixel(16, 18)   # the white chapel
+            $b = $icon.GetPixel(4, 16)    # on blue
+            "$(Split-Path $f -Leaf): $($icon.Width) px, chapel $c, background $b"
+            if ($c.R -lt 230 -or $c.G -lt 230 -or $b.B -lt 120 -or $b.R -gt 90) { throw 'not our icon' }
+          }
+          $v = (Get-Item "$env:ProgramFiles\ChapelCast\ChapelCast.exe").VersionInfo
+          "$($v.FileDescription) $($v.ProductVersion)"
+          if ($v.FileDescription -ne 'ChapelCast') { throw 'no program details' }
+
       - name: Try an NDI camera
         shell: pwsh
         run: |
