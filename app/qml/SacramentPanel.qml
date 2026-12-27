@@ -221,6 +221,8 @@ DarkWindow {
                                 onClicked: menu.popup()
                                 Menu {
                                     id: menu
+                                    modal: true   // a click outside only closes the menu
+                                    dim: false
                                     width: 330
                                     MenuItem {
                                         text: cell.m.design ? "Edit this screen\u2026" : "Add words to it\u2026"
