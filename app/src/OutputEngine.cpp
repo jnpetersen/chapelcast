@@ -71,7 +71,7 @@ std::vector<uint8_t> OutputEngine::renderSlate(const QString& text, const QColor
 
 void OutputEngine::start() {
   if (running_) return;
-  vcam_.open(kOutputWidth, kOutputHeight);
+  vcamOpen_ = vcam_.open(kOutputWidth, kOutputHeight);
   vcamStatus_ = vcam_.status();
   running_ = true;
   thread_ = std::thread([this] { run(); });

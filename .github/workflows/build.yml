@@ -68,7 +68,7 @@ jobs:
         run: |
           Copy-Item packaging/windows/*.bat dist/ChapelCast/
           Copy-Item LICENSE, NOTICE.md dist/ChapelCast/
-          Copy-Item docs/milestone-2-testing.md dist/ChapelCast/TESTING.md
+          Copy-Item docs/testing.md dist/ChapelCast/TESTING.md
 
       - name: Upload test build
         uses: actions/upload-artifact@v4
@@ -85,6 +85,43 @@ jobs:
           & $iscc /Qp "/DAppVersion=$version" "/DSourceDir=$PWD\dist\ChapelCast" "/DOutputDir=$PWD\out" packaging\windows\ChapelCast.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Get-ChildItem out
+
+      # On a clean Windows machine: does the installer work, and can ChapelCast install what it needs?
+      - name: Try the installer
+        shell: pwsh
+        run: |
+          $setup = (Get-ChildItem out/*.exe)[0].FullName
+          $p = Start-Process $setup -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "installer exit code $($p.ExitCode)" }
+          $clsid = '{07AA9EAB-0111-4733-97C1-82D37A5E4469}'
+          foreach ($key in "HKLM:\SOFTWARE\Classes\CLSID\$clsid\InprocServer32", "HKLM:\SOFTWARE\Classes\WOW6432Node\CLSID\$clsid\InprocServer32") {
+            if (-not (Test-Path $key)) { throw "ChapelCast Camera is not registered: $key" }
+            "$key = $((Get-ItemProperty $key).'(default)')"
+          }
+
+      - name: Install the NDI Runtime from ChapelCast
+        shell: pwsh
+        run: packaging/windows/test-prereq.ps1 ndi
+
+      # Windows may show a "trust this publisher?" question that nobody can answer here, so this one
+      # may not fail the build.
+      - name: Install VB-CABLE from ChapelCast
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          Start-Service Audiosrv -ErrorAction Continue
+          packaging/windows/test-prereq.ps1 vbcable
+
+      - name: Start the installed app
+        shell: pwsh
+        run: |
+          $p = Start-Process "$env:ProgramFiles\ChapelCast\ChapelCast.exe" -PassThru
+          Start-Sleep 12
+          if ($p.HasExited) { "exit code $($p.ExitCode)" } else { $p.Kill() }
+          $log = Get-Content (Get-ChildItem "$env:LOCALAPPDATA\ChapelCast" -Recurse -Filter *.log | Sort-Object LastWriteTime)[-1].FullName -Encoding utf8
+          $log | Select-Object -Last 40
+          if ($p.ExitCode -and $p.ExitCode -ne -1) { throw 'the app stopped by itself' }
+          if ($log -match 'qrc:.*(Error|error|not installed|undefined)') { throw 'QML errors' }
 
       - name: Upload installer
         uses: actions/upload-artifact@v4
@@ -103,5 +140,5 @@ jobs:
 
             1. Download **ChapelCast-Setup-*.exe** below and run it. Windows may say "Windows protected your PC"
                because the installer isn't signed yet: click **More info → Run anyway**.
-            2. If the last page says so, install **NDI Tools** and **VB-CABLE** (restart after VB-CABLE).
+            2. ChapelCast opens its Setup window and offers to install the **NDI Runtime** and **VB-CABLE** for you.
             3. In Zoom choose **ChapelCast Camera** and **CABLE Output**, and turn on **Original sound for musicians**.

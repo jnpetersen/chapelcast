@@ -1,0 +1,44 @@
+# Installing and testing ChapelCast
+
+## Installing
+
+1. Run **ChapelCast-Setup-x.y.z.exe**. Windows may say "Windows protected your PC" because the installer isn't signed
+   yet: click **More info → Run anyway**. It needs an administrator.
+2. ChapelCast opens its **Setup** window. Press **Install everything**.
+   - **NDI Runtime:** its own installer opens. Accept the license and click through.
+   - **VB-CABLE:** Windows asks for permission, and may ask whether to trust VB-Audio. Choose **Install**.
+     If Setup says to restart the computer, do that and open ChapelCast again.
+   - If a download is blocked at the building, use **Open download page**, or install both at home first.
+3. In Setup, choose the chapel camera.
+4. In Zoom: video **ChapelCast Camera**, microphone **CABLE Output**, speaker = the **real** speakers or headphones,
+   and turn on **Original sound for musicians**.
+
+Settings and pictures belong to the Windows account in use, so set ChapelCast up in the account the volunteer uses.
+
+**Updating:** run the newer installer over the old one, with Zoom closed. Settings, pictures and videos are kept.
+If you used a test build with `install.bat`, run its `uninstall.bat` as administrator first.
+
+## Checklist
+
+| # | Do | Expect |
+|---|---|---|
+| 1 | Open **Setup** | Three green ticks. No banner on the main screen once the camera is chosen. |
+| 2 | Close and reopen ChapelCast | The camera connects by itself. |
+| 3 | **Settings:** change preset names and numbers (31–39, for example), Save | The buttons change at once. |
+| 4 | Press each preset | The camera moves. If every shot is one off, tick **This camera counts presets from 0**. |
+| 5 | **Sacrament screen… → Add pictures or a video**, choose a photo | It appears, already selected. |
+| 6 | Click several pictures, **Use this**, press **Sacrament** | They show in the numbered order, 20 s each. No camera sound. |
+| 7 | Select a video, **Use this**, press **Sacrament** | It plays with its own sound and loops. |
+| 8 | **Make a screen…**, choose a photo, drag the words, try the quick looks, **Save and use** | Zoom shows exactly the picture in the builder. |
+| 9 | On that screen choose **⋯ → Edit this screen**, change a word, Save | The same screen is updated, not a second one. |
+| 10 | During the sacrament, press a preset | The camera check moves. Zoom doesn't. |
+| 11 | Press **Camera** | Crossfade back, and chapel sound returns. |
+| 12 | Unplug the camera's network cable | "We'll be right back" within about 2 s. It comes back by itself. |
+| 13 | Talk in the Zoom meeting from another device | It is **not** heard back in the meeting (no echo). |
+
+## If something is wrong
+
+- **Zoom doesn't list ChapelCast Camera:** Setup → ChapelCast Camera → Install for me, then restart Zoom.
+- **Echo in the meeting:** Windows made VB-CABLE the default speaker. Setup shows a warning with a button to fix it.
+- **"iPhone HEIC photo":** open it in the Photos app and save it as JPG.
+- **Anything else:** Status → Open log folder, and send the newest file.

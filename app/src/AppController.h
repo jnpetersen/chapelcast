@@ -1,11 +1,12 @@
 #pragma once
-// Glue between the engine pieces and the QML screens (volunteer screen + Status window).
+// Glue between the engine pieces and the QML screens.
 
 #include "AudioOutput.h"
 #include "Config.h"
 #include "NdiFinder.h"
 #include "NdiReceiver.h"
 #include "OutputEngine.h"
+#include "Prereqs.h"
 #include "PreviewItem.h"
 #include "SacramentSource.h"
 
@@ -14,8 +15,11 @@
 #include <QFileSystemWatcher>
 #include <QObject>
 #include <QStringList>
+#include <QThread>
 #include <QTimer>
+#include <QUrl>
 #include <QVariantList>
+#include <QVariantMap>
 #include <QtQml/qqmlregistration.h>
 
 #include <memory>
@@ -25,13 +29,19 @@ class AppController : public QObject {
   QML_ELEMENT
   QML_UNCREATABLE("Provided by the application")
 
-  // Settings (from the STS; local file until the server exists)
+  Q_PROPERTY(Prereqs* setup READ setup CONSTANT)
+
+  // Settings (one file on this computer)
   Q_PROPERTY(QString wardName READ wardName NOTIFY configChanged)
   Q_PROPERTY(QString buildingName READ buildingName NOTIFY configChanged)
   Q_PROPERTY(QVariantList presets READ presets NOTIFY configChanged)  // [{label, number}]
+  Q_PROPERTY(QString sacramentText READ sacramentText NOTIFY configChanged)
+  Q_PROPERTY(QString standbyText READ standbyText NOTIFY configChanged)
+  Q_PROPERTY(int slideSeconds READ slideSeconds NOTIFY configChanged)
+  Q_PROPERTY(int fadeMs READ fadeMs NOTIFY configChanged)
+  Q_PROPERTY(bool presetFromZero READ presetFromZero WRITE setPresetFromZero NOTIFY configChanged)
   Q_PROPERTY(QString configError READ configError NOTIFY configChanged)
   Q_PROPERTY(QString configPath READ configPath CONSTANT)
-  Q_PROPERTY(QString mediaFolder READ mediaFolder CONSTANT)
 
   // On air
   Q_PROPERTY(QString onAir READ onAir NOTIFY liveChanged)          // "camera" | "sacrament" | "standby"
@@ -42,11 +52,10 @@ class AppController : public QObject {
   // Sacrament screen
   Q_PROPERTY(QString sacramentSummary READ sacramentSummary NOTIFY sacramentChanged)
   Q_PROPERTY(QString sacramentWarning READ sacramentWarning NOTIFY sacramentChanged)
-  Q_PROPERTY(QString choiceType READ choiceType NOTIFY configChanged)       // "images" | "video"
-  Q_PROPERTY(QVariantList libraryImages READ libraryImages NOTIFY configChanged)
-  Q_PROPERTY(QVariantList libraryVideos READ libraryVideos NOTIFY configChanged)
-  Q_PROPERTY(QStringList libraryImageOrder READ libraryImageOrder NOTIFY configChanged)  // stake's order
-  Q_PROPERTY(QString sacramentText READ sacramentText NOTIFY configChanged)
+  // [{id, title, url, video, present, hasText, design, chosen}] and the chosen ids in order
+  Q_PROPERTY(QVariantList library READ library NOTIFY configChanged)
+  Q_PROPERTY(QStringList chosen READ chosen NOTIFY configChanged)
+  Q_PROPERTY(bool importing READ importing NOTIFY importingChanged)
 
   // Camera / status
   Q_PROPERTY(QStringList sources READ sources NOTIFY sourcesChanged)
@@ -54,6 +63,7 @@ class AppController : public QObject {
   Q_PROPERTY(bool cameraReceiving READ cameraReceiving NOTIFY statusChanged)
   Q_PROPERTY(bool ptzSupported READ ptzSupported NOTIFY statusChanged)
   Q_PROPERTY(QString ndiStatus READ ndiStatus NOTIFY statusChanged)
+  Q_PROPERTY(bool ndiOk READ ndiOk NOTIFY statusChanged)
   Q_PROPERTY(QString cameraStatus READ cameraStatus NOTIFY statusChanged)
   Q_PROPERTY(QString vcamStatus READ vcamStatus NOTIFY statusChanged)
   Q_PROPERTY(bool vcamOk READ vcamOk NOTIFY statusChanged)
@@ -61,9 +71,6 @@ class AppController : public QObject {
   Q_PROPERTY(QString audioStatus READ audioStatus NOTIFY statusChanged)
   Q_PROPERTY(bool vbCableOk READ vbCableOk NOTIFY statusChanged)
 
-  // Status-window tweaks
-  Q_PROPERTY(bool presetFromZero READ presetFromZero WRITE setPresetFromZero NOTIFY presetsChanged)
-  Q_PROPERTY(int fadeMs READ fadeMs WRITE setFadeMs NOTIFY configChanged)
   Q_PROPERTY(QString logFolder READ logFolder CONSTANT)
   Q_PROPERTY(QString version READ version CONSTANT)
 
@@ -73,12 +80,19 @@ class AppController : public QObject {
 
   void start();
 
+  Prereqs* setup() { return &setup_; }
+
   QString wardName() const { return config_.wardName; }
   QString buildingName() const { return config_.buildingName; }
   QVariantList presets() const;
+  QString sacramentText() const { return config_.sacramentText; }
+  QString standbyText() const { return config_.standbyText; }
+  int slideSeconds() const { return config_.slideSeconds; }
+  int fadeMs() const { return config_.transitionMs; }
+  bool presetFromZero() const { return presetFromZero_; }
+  void setPresetFromZero(bool fromZero);
   QString configError() const { return configError_; }
   QString configPath() const { return AppConfig::filePath(); }
-  QString mediaFolder() const { return AppConfig::mediaFolder(); }
 
   QString onAir() const;
   QString requested() const;
@@ -88,44 +102,55 @@ class AppController : public QObject {
 
   QString sacramentSummary() const { return sacrament_->summary(); }
   QString sacramentWarning() const { return sacrament_->warning(); }
-  QString choiceType() const;
-  QVariantList libraryImages() const;
-  QVariantList libraryVideos() const;
-  QStringList libraryImageOrder() const;
-  QString sacramentText() const { return config_.sacramentText; }
+  QVariantList library() const;
+  QStringList chosen() const { return config_.chosen; }
+  bool importing() const { return import_ != nullptr; }
 
   QStringList sources() const { return sources_; }
   QString currentSource() const { return receiver_.sourceName(); }
   bool cameraReceiving() const { return receiver_.msSinceLastVideo() < OutputEngine::kCameraLostMs; }
   bool ptzSupported() const { return receiver_.ptzSupported(); }
   QString ndiStatus() const;
+  bool ndiOk() const { return setup_.isOk(QStringLiteral("ndi")); }
   QString cameraStatus() const;
-  QString vcamStatus() const { return engine_->cameraStatus(); }
-  bool vcamOk() const { return engine_->cameraStatus() == QLatin1String("Ready"); }
+  QString vcamStatus() const { return vcamOk() ? QStringLiteral("Ready") : engine_->cameraStatus(); }
+  bool vcamOk() const { return engine_->cameraOpen() && setup_.isOk(QStringLiteral("camera")); }
   bool zoomConnected() const { return engine_->zoomConnected(); }
   QString audioStatus() const { return audio_->status(); }
   bool vbCableOk() const { return audio_->usingVbCable(); }
 
-  bool presetFromZero() const { return presetFromZero_; }
-  void setPresetFromZero(bool fromZero);
-  int fadeMs() const { return config_.transitionMs; }
-  void setFadeMs(int ms);
   QString logFolder() const;
   QString version() const;
 
+  // Operator
   Q_INVOKABLE void goCamera();
   Q_INVOKABLE void goSacrament();
   Q_INVOKABLE void toggleMute() { setMuted(!muted_); }
   Q_INVOKABLE bool recallPreset(int index);  // index into presets
   Q_INVOKABLE int presetSendNumber(int index) const;
 
-  // Ward's choice of sacrament screen (saved; synced to the server in milestone 4).
-  Q_INVOKABLE void chooseVideo(const QString& id);
-  Q_INVOKABLE void chooseImages(const QStringList& orderedIds);
+  // Sacrament screen library. These return false when the settings can't be saved.
+  Q_INVOKABLE void addFiles(const QList<QUrl>& files);  // copies them in; then filesAdded()
+  Q_INVOKABLE bool useItems(const QStringList& orderedIds);
+  Q_INVOKABLE bool setHasText(const QString& id, bool hasText);
+  Q_INVOKABLE bool renameItem(const QString& id, const QString& title);
+  Q_INVOKABLE bool removeItem(const QString& id);  // the file goes to the Recycle Bin
 
-  Q_INVOKABLE void connectSource(const QString& name);  // Status window: also saves it as the camera
+  // Screen builder (design format: see DesignRenderer.h)
+  Q_INVOKABLE QVariantMap newDesign() const;
+  Q_INVOKABLE QVariantMap newLayer(const QString& text) const;
+  Q_INVOKABLE QVariantMap designFor(const QString& id) const;  // a saved design, or a photo to add words to
+  Q_INVOKABLE QString saveDesign(const QString& id, const QString& title, const QVariantMap& design);  // -> id, "" = failed
+  Q_INVOKABLE QString localPath(const QUrl& url) const { return url.toLocalFile(); }
+  Q_INVOKABLE QUrl fileUrl(const QString& path) const { return QUrl::fromLocalFile(path); }
+  Q_INVOKABLE bool canOpenPicture(const QString& path) const;
+
+  // Settings window: {wardName, buildingName, sacramentText, standbyText, slideSeconds, fadeMs, presets}
+  Q_INVOKABLE bool saveSettings(const QVariantMap& values);
+  Q_INVOKABLE void resetBrokenSettings();  // keeps the unreadable file as a backup
+
+  Q_INVOKABLE void connectSource(const QString& name);
   Q_INVOKABLE void reloadConfig();
-  Q_INVOKABLE void openConfigFile();
   Q_INVOKABLE void openMediaFolder();
   Q_INVOKABLE void openLogFolder();
   Q_INVOKABLE void restartAudio();
@@ -141,18 +166,23 @@ class AppController : public QObject {
   void statusChanged();
   void audioLevelChanged();
   void sacramentChanged();
-  void presetsChanged();
+  void importingChanged();
+  void filesAdded(const QStringList& ids, const QString& problems);
 
  private:
   void applyConfig();
-  void saveConfig();
+  bool saveConfig();
+  static QString mediaState();
   void onLiveSourceChanged(int source);
+  void onInstalled(const QString& id);
   QString wantedCamera() const;
 
   AppConfig config_;
   QString configError_;
   QFileSystemWatcher watcher_;
   QTimer reloadDebounce_;
+  QString appliedMedia_;
+  QThread* import_ = nullptr;
 
   std::shared_ptr<chapelcast::AudioRing> cameraRing_;
   std::shared_ptr<chapelcast::AudioRing> mediaRing_;
@@ -162,6 +192,7 @@ class AppController : public QObject {
   SacramentSource* sacrament_;
   OutputEngine* engine_;
   AudioOutput* audio_;
+  Prereqs setup_;
   QTimer meterTimer_;
   QTimer statusTimer_;
   QStringList sources_;

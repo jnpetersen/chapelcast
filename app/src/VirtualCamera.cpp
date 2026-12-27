@@ -60,7 +60,7 @@ bool VirtualCamera::open(int width, int height) {
     return false;
   }
   status_ = isRegistered() ? QStringLiteral("Ready")
-                           : QStringLiteral("Running, but not installed: run install.bat as administrator so Zoom can see it");
+                           : QStringLiteral("Running, but not installed: open Setup so Zoom can see it");
   qCInfo(lcVcam) << "virtual camera opened" << width << "x" << height << "-" << status_;
   return true;
 }

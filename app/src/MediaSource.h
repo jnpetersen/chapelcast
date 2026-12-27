@@ -37,6 +37,7 @@ class MediaSource : public QObject {
   void play();
   void restart();  // from the beginning
   void pause();
+  void rewind();  // pause on the first picture, ready for the next time
 
   // Same contract as NdiReceiver::latestFrame.
   bool latestFrame(VideoFrame& out) const;

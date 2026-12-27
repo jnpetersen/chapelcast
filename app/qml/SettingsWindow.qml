@@ -1,0 +1,161 @@
+// Settings: names, camera, presets and wording. Everything is stored on this computer.
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+
+DarkWindow {
+    id: win
+    width: 700
+    height: 780
+    minimumWidth: 600
+    minimumHeight: 520
+    title: "ChapelCast \u2013 Settings"
+    visible: false
+
+    readonly property color muted: "#9AA5B1"
+    property bool failed: false
+
+    ListModel { id: presets }
+
+    function present() {
+        if (!visible) load()
+        show(); raise(); requestActivate()
+    }
+    function load() {
+        wardName.text = app.wardName
+        buildingName.text = app.buildingName
+        sacramentText.text = app.sacramentText
+        standbyText.text = app.standbyText
+        slideSeconds.value = app.slideSeconds
+        fade.value = app.fadeMs
+        presets.clear()
+        for (const p of app.presets) presets.append({ label: p.label, number: p.number })
+        failed = false
+    }
+    function save() {
+        const list = []
+        for (let i = 0; i < presets.count; ++i) list.push({ label: presets.get(i).label, number: presets.get(i).number })
+        failed = !app.saveSettings({ wardName: wardName.text, buildingName: buildingName.text,
+                                     sacramentText: sacramentText.text, standbyText: standbyText.text,
+                                     slideSeconds: slideSeconds.value, fadeMs: fade.value, presets: list })
+        if (!failed) close()
+    }
+
+    component Heading: Label { font.pixelSize: 15; font.bold: true; Layout.topMargin: 10 }
+    component Small: Label { color: win.muted; font.pixelSize: 12; wrapMode: Text.Wrap; Layout.fillWidth: true }
+    component Field: TextField { Layout.fillWidth: true; implicitHeight: 36; selectByMouse: true }
+
+    ColumnLayout {
+        anchors.fill: parent
+        spacing: 0
+
+        ScrollView {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            contentWidth: availableWidth
+            clip: true
+            ColumnLayout {
+                x: 20
+                width: parent.width - 40
+                spacing: 8
+
+                Rectangle {
+                    visible: app.configError !== ""
+                    Layout.fillWidth: true; Layout.topMargin: 16
+                    implicitHeight: errCol.implicitHeight + 24
+                    radius: 10; color: "#3A2E16"
+                    ColumnLayout {
+                        id: errCol
+                        anchors.fill: parent; anchors.margins: 12
+                        Label { text: app.configError; wrapMode: Text.Wrap; Layout.fillWidth: true }
+                        ActionButton { text: "Start a fresh settings file (keeps a backup)"; onClicked: { app.resetBrokenSettings(); win.load() } }
+                    }
+                }
+
+                Heading { text: "Shown at the top of ChapelCast"; Layout.topMargin: 16 }
+                GridLayout {
+                    columns: 2
+                    columnSpacing: 12
+                    Layout.fillWidth: true
+                    Label { text: "Ward"; color: win.muted }
+                    Field { id: wardName; placeholderText: "Optional" }
+                    Label { text: "Building"; color: win.muted }
+                    Field { id: buildingName; placeholderText: "Optional" }
+                }
+
+                Heading { text: "Chapel camera" }
+                CameraPicker { Layout.fillWidth: true }
+
+                Heading { text: "Camera preset buttons" }
+                Small { text: "The name on the button, and the preset number stored in the camera. Up to 9." }
+                Repeater {
+                    model: presets
+                    delegate: RowLayout {
+                        id: row
+                        required property int index
+                        required property string label
+                        required property int number
+                        Layout.fillWidth: true
+                        spacing: 8
+                        Field {
+                            text: row.label
+                            maximumLength: 24
+                            onTextEdited: presets.setProperty(row.index, "label", text)
+                        }
+                        SpinBox {
+                            from: 0; to: 99; editable: true; implicitWidth: 120; implicitHeight: 36
+                            value: row.number
+                            onValueModified: presets.setProperty(row.index, "number", value)
+                        }
+                        ActionButton { text: "\u25B2"; enabled: row.index > 0; onClicked: presets.move(row.index, row.index - 1, 1) }
+                        ActionButton { text: "\u25BC"; enabled: row.index < presets.count - 1; onClicked: presets.move(row.index, row.index + 1, 1) }
+                        ActionButton { text: "Remove"; onClicked: presets.remove(row.index) }
+                    }
+                }
+                ActionButton {
+                    text: "Add a preset"
+                    enabled: presets.count < 9
+                    onClicked: presets.append({ label: "Preset " + (presets.count + 1),
+                                                number: presets.count > 0 ? Math.min(99, presets.get(presets.count - 1).number + 1) : 1 })
+                }
+                CheckBox {
+                    text: "This camera counts presets from 0 (every button is one off)"
+                    checked: app.presetFromZero
+                    onToggled: app.presetFromZero = checked
+                }
+
+                Heading { text: "Words" }
+                GridLayout {
+                    columns: 2
+                    columnSpacing: 12
+                    Layout.fillWidth: true
+                    Label { text: "On sacrament pictures"; color: win.muted }
+                    Field { id: sacramentText }
+                    Label { text: "When the camera is lost"; color: win.muted }
+                    Field { id: standbyText }
+                }
+
+                Heading { text: "Timing" }
+                GridLayout {
+                    columns: 2
+                    columnSpacing: 12
+                    Layout.bottomMargin: 16
+                    Label { text: "Seconds per picture"; color: win.muted }
+                    SpinBox { id: slideSeconds; from: 3; to: 600; editable: true; implicitHeight: 36 }
+                    Label { text: "Crossfade (milliseconds)"; color: win.muted }
+                    SpinBox { id: fade; from: 0; to: 3000; stepSize: 250; editable: true; implicitHeight: 36 }
+                }
+            }
+        }
+
+        Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: "#33404D" }
+        RowLayout {
+            Layout.fillWidth: true
+            Layout.margins: 14
+            spacing: 8
+            Label { text: win.failed ? "The settings could not be saved." : ""; color: "#E5484D"; Layout.fillWidth: true }
+            ActionButton { text: "Cancel"; onClicked: win.close() }
+            ActionButton { text: "Save"; primary: true; enabled: app.configError === ""; onClicked: win.save() }
+        }
+    }
+}

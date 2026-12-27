@@ -1,16 +1,18 @@
 # ChapelCast
 
-ChapelCast is a free, open-source Windows app for ward and stake technology volunteers. It sends an NDI chapel
-camera into Zoom as a webcam called **ChapelCast Camera**. It sends the camera's audio into Zoom as a microphone,
-through [VB-CABLE](https://vb-audio.com/Cable/). With one button, it switches to a reverent sacrament screen
-with hymns, so the sacrament is never broadcast.
+ChapelCast is a free, open-source Windows app for volunteers who run chapel Zoom broadcasts. It sends an NDI chapel
+camera into Zoom as a webcam called **ChapelCast Camera**, with the camera's sound as a microphone. With one button it
+switches to a reverent sacrament screen, so the sacrament is never broadcast. The sacrament screen can be any picture,
+slideshow or video, or one you make in the app from a photo and your own words.
+
+It is a **standalone** app: no account, no server. Everything stays on the computer.
 
 > **ChapelCast is not an official product of The Church of Jesus Christ of Latter-day Saints.**
 > It is a volunteer project, and it is not affiliated with or endorsed by the Church.
 
-**Status:** milestone 2 of 5 (volunteer screen and sacrament screen; settings from a local file until the
-server exists). See [`docs/PLAN.md`](docs/PLAN.md) and the [milestone 2 test checklist](docs/milestone-2-testing.md)
-([milestone 1](docs/milestone-1-testing.md) covers first-time install and Zoom setup).
+**To install:** get `ChapelCast-Setup-*.exe` from [Releases](https://github.com/jnpetersen/chapelcast/releases). It
+installs or links to the two other things it needs. See [installing and testing](docs/testing.md) and the
+[plan](docs/PLAN.md).
 
 ## Repository layout
 
@@ -19,9 +21,8 @@ server exists). See [`docs/PLAN.md`](docs/PLAN.md) and the [milestone 2 test che
 | `app/` | The Windows app (C++20, Qt 6 / QML) |
 | `core/` | Platform-neutral video and audio logic, unit-tested on every push |
 | `vcam/` | **ChapelCast Camera**, a DirectShow virtual webcam based on [softcam](https://github.com/tshino/softcam) (MIT) |
-| `third_party/ndi/` | NDI SDK headers (MIT-licensed headers only; the runtime is installed by the user) |
-| `packaging/` | Install scripts (the real installer arrives in milestone 5) |
-| `server/`, `admin/` | STS web service and admin site (milestone 3) |
+| `third_party/ndi/` | NDI SDK headers (MIT-licensed headers only) |
+| `packaging/` | The Windows installer (Inno Setup) |
 | `docs/` | Plan, test checklists, correspondence drafts |
 
 ## Building
@@ -42,8 +43,8 @@ This is useful for UI work.
 ## Requirements on the computer
 
 - Windows 10 22H2 or newer (x64), on wired Ethernet
-- [NDI Runtime / NDI Tools](https://ndi.video/tools/)
-- [VB-CABLE](https://vb-audio.com/Cable/) (donationware; please support VB-Audio)
+- [NDI Runtime](https://ndi.video/tools/) and [VB-CABLE](https://vb-audio.com/Cable/) (donationware; please support
+  VB-Audio). ChapelCast's Setup window installs both for you. [Why they are separate](docs/PLAN.md#4-software-chapelcast-cant-include).
 
 ## License
 

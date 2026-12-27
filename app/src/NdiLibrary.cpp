@@ -1,5 +1,7 @@
 #include "NdiLibrary.h"
 
+#include "WinInstall.h"
+
 #include <QDir>
 #include <QLibrary>
 #include <QLoggingCategory>
@@ -10,7 +12,7 @@ Q_LOGGING_CATEGORY(lcNdi, "chapelcast.ndi")
 
 namespace {
 QMutex g_mutex;
-bool g_tried = false;
+bool g_warned = false;
 const NDIlib_v6* g_api = nullptr;
 QString g_error;
 QLibrary* g_lib = nullptr;
@@ -21,6 +23,9 @@ QStringList candidatePaths() {
   QStringList paths;
   const QByteArray dir = qgetenv(NDILIB_REDIST_FOLDER);
   if (!dir.isEmpty()) paths << QDir(QString::fromLocal8Bit(dir)).filePath(QStringLiteral(NDILIB_LIBRARY_NAME));
+  // The runtime may have been installed while we were running: ask Windows for the current value.
+  const QString now = WinInstall::machineEnvironment(QStringLiteral(NDILIB_REDIST_FOLDER));
+  if (!now.isEmpty()) paths << QDir(now).filePath(QStringLiteral(NDILIB_LIBRARY_NAME));
   paths << QStringLiteral(NDILIB_LIBRARY_NAME);  // system search path / next to the exe
 #if defined(__linux__)
   paths << QStringLiteral("/usr/local/lib/libndi.so.6") << QStringLiteral("/usr/lib/libndi.so.6");
@@ -31,13 +36,13 @@ QStringList candidatePaths() {
 
 bool NdiLibrary::load() {
   QMutexLocker lock(&g_mutex);
-  if (g_tried) return g_api != nullptr;
-  g_tried = true;
+  if (g_api) return true;
+  g_error.clear();
 
   for (const QString& path : candidatePaths()) {
     auto* lib = new QLibrary(path);
     if (!lib->load()) {
-      qCDebug(lcNdi) << "not found:" << path << lib->errorString();
+      if (!g_warned) qCDebug(lcNdi) << "not found:" << path << lib->errorString();
       delete lib;
       continue;
     }
@@ -62,8 +67,9 @@ bool NdiLibrary::load() {
     return true;
   }
   if (g_error.isEmpty())
-    g_error = QStringLiteral("NDI Runtime is not installed. Download it from %1").arg(downloadUrl());
-  qCWarning(lcNdi) << g_error;
+    g_error = QStringLiteral("NDI Runtime is not installed.");
+  if (!g_warned) qCWarning(lcNdi) << g_error;  // this is retried while Setup is waiting
+  g_warned = true;
   return false;
 }
 

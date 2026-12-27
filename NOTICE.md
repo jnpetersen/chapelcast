@@ -6,8 +6,8 @@ NDI® is a registered trademark of Vizrt NDI AB. https://ndi.video/
 
 ChapelCast uses the NDI SDK. The header files in `third_party/ndi/include` are provided by Vizrt NDI AB
 under the MIT license printed at the top of each file. Use of NDI is subject to the NDI SDK License Agreement
-(http://ndi.link/ndisdk_license). ChapelCast does not redistribute the NDI runtime. Users install it
-from https://ndi.video/tools/.
+(http://ndi.link/ndisdk_license). ChapelCast does not contain the NDI runtime. At the
+user's request it downloads Vizrt's own installer from Vizrt's servers and opens it, so the user sees and accepts its license.
 
 ## softcam
 
@@ -28,4 +28,6 @@ and the Qt libraries ship as separate DLLs that can be replaced.
 ## VB-CABLE
 
 ChapelCast sends audio to VB-CABLE, a virtual audio device by VB-Audio Software (https://vb-audio.com/Cable/).
-VB-CABLE is donationware. ChapelCast neither bundles nor installs it.
+The origin of VB-CABLE is www.vb-cable.com. VB-CABLE is donationware: if it is useful to you, please donate to VB-Audio.
+ChapelCast does not contain it. At the user's request it downloads the unmodified driver pack from VB-Audio's servers
+and runs its installer.

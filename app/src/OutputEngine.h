@@ -41,6 +41,7 @@ class OutputEngine : public QObject {
   void setStandbyText(const QString& text);
 
   QString cameraStatus() const { return vcamStatus_; }
+  bool cameraOpen() const { return vcamOpen_; }
   bool zoomConnected() const { return zoomConnected_; }
 
   // How long without video before switching to "We'll be right back".
@@ -64,6 +65,7 @@ class OutputEngine : public QObject {
   SacramentSource* sacrament_;
   VirtualCamera vcam_;
   QString vcamStatus_;
+  bool vcamOpen_ = false;
   std::atomic<bool> zoomConnected_{false};
   std::atomic<int> requested_{static_cast<int>(chapelcast::LiveSource::Camera)};
   std::atomic<int> fadeMs_{750};

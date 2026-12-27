@@ -1,4 +1,5 @@
 #include "AppController.h"
+#include "Prereqs.h"
 
 #include <QDateTime>
 #include <QDir>
@@ -10,7 +11,10 @@
 #include <QQuickStyle>
 #include <QStandardPaths>
 #include <QTextStream>
+#include <QTimer>
 #include <QUrl>
+
+#include <cstdlib>
 
 #ifdef _WIN32
 #include <windows.h>
@@ -49,6 +53,36 @@ void setUpLogging() {
   }
   qInstallMessageHandler(logHandler);
 }
+
+// "ChapelCast --install ndi|vbcable|camera": installs one prerequisite without the window and
+// reports through the exit code. Used by the automated Windows test.
+int installOnly(QCoreApplication& app, const QString& id) {
+  Prereqs setup;
+  setup.setUnattended(true);
+  int rc = 1;
+  QObject::connect(&setup, &Prereqs::finished, &app, [&](const QString& done, bool ok) {
+    qInfo().noquote() << "install" << done << (ok ? "succeeded" : "failed") << setup.state(done) << setup.message(done);
+    rc = ok ? 0 : setup.state(done) == QLatin1String("restart") ? 3 : 1;
+    app.quit();
+  });
+  QTimer::singleShot(0, &app, [&] {
+    setup.recheck();
+    if (setup.isOk(id)) {
+      qInfo().noquote() << id << "is already installed";
+      rc = 0;
+      app.quit();
+      return;
+    }
+    setup.install(id);
+    if (!setup.busy() && setup.state(id) != QLatin1String("failed")) app.exit(2);  // unknown name
+  });
+  QTimer::singleShot(5 * 60 * 1000, &app, [&] {
+    qCritical() << "timed out:" << setup.state(id) << setup.message(id);
+    std::_Exit(4);
+  });
+  app.exec();
+  return rc;
+}
 }  // namespace
 
 int main(int argc, char* argv[]) {
@@ -61,6 +95,8 @@ int main(int argc, char* argv[]) {
   QCoreApplication::setApplicationVersion(QStringLiteral(CHAPELCAST_VERSION));
   QQuickStyle::setStyle(QStringLiteral("Basic"));
   setUpLogging();
+  const QStringList args = app.arguments();
+  if (args.size() == 3 && args[1] == QLatin1String("--install")) return installOnly(app, args[2]);
 
   AppController controller;
   QQmlApplicationEngine engine;

@@ -1,4 +1,5 @@
 // Minimal self-contained tests for chapelcast_core (no test framework dependency).
+#include <chapelcast/Blur.h>
 #include <chapelcast/Audio.h>
 #include <chapelcast/Mixer.h>
 #include <chapelcast/Presets.h>
@@ -264,7 +265,23 @@ static void testSlideshow() {
   CHECK(slideAt(100, 0, 1000, 100).index == 0);
 }
 
+static void testBlurAlpha() {
+  std::vector<uint8_t> img(41 * 31, 0);
+  img[15 * 41 + 20] = 255;
+  for (int y = 13; y <= 17; ++y)
+    for (int x = 18; x <= 22; ++x) img[y * 41 + x] = 255;
+  blurAlpha(img.data(), 41, 31, 41, 6);
+  CHECK(img[15 * 41 + 20] > 20 && img[15 * 41 + 20] < 255);           // softened
+  CHECK(img[15 * 41 + 25] > 0 && img[15 * 41 + 25] < img[15 * 41 + 20]);  // spread outwards
+  CHECK(img[15 * 41 + 15] == img[15 * 41 + 25]);                      // symmetric
+  CHECK(img[0] == 0);
+  std::vector<uint8_t> one = {200};
+  blurAlpha(one.data(), 1, 1, 1, 8);  // must not read outside
+  blurAlpha(one.data(), 0, 0, 0, 8);
+}
+
 int main() {
+  testBlurAlpha();
   testSlideshow();
   testBlend();
   testPresets();

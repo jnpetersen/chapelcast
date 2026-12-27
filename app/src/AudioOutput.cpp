@@ -50,9 +50,9 @@ void AudioOutput::start() {
   stop();
   QAudioDevice dev = findVbCable();
   usingVbCable_ = !dev.isNull();
-  if (!usingVbCable_) dev = QMediaDevices::defaultAudioOutput();
   if (dev.isNull()) {
-    status_ = QStringLiteral("No audio output device found");
+    // Never fall back to the speakers: chapel sound from a laptop in the chapel would echo.
+    status_ = QStringLiteral("VB-CABLE is not installed, so Zoom can\u2019t hear ChapelCast");
     qCWarning(lcAudio) << status_;
     return;
   }
@@ -79,8 +79,7 @@ void AudioOutput::start() {
   sink_->setBufferSize(bytesPerFrame * chapelcast::kSampleRate / 20);  // ~50 ms device buffer
   sink_->start(device_.get());
 
-  status_ = usingVbCable_ ? QStringLiteral("Sending to VB-CABLE (choose \"CABLE Output\" as the Zoom microphone)")
-                          : QStringLiteral("VB-CABLE not found: playing on %1 instead").arg(dev.description());
+  status_ = QStringLiteral("Sending to VB-CABLE (choose \"CABLE Output\" as the Zoom microphone)");
   qCInfo(lcAudio) << "audio output:" << dev.description() << format.sampleFormat() << "-" << status_;
 }
 

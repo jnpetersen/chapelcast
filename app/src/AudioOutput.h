@@ -39,7 +39,7 @@ class AudioOutput : public QObject {
   explicit AudioOutput(std::shared_ptr<chapelcast::ProgramMixer> mixer, QObject* parent = nullptr);
   ~AudioOutput() override;
 
-  // Opens "CABLE Input" if present, otherwise the default speakers (handy when testing at home).
+  // Opens "CABLE Input". Without it there is no sound output at all (never the speakers).
   void start();
   void stop();
 

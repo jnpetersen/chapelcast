@@ -1,12 +1,24 @@
 #include "AppController.h"
 
+#include "DesignRenderer.h"
+#include "MediaImport.h"
 #include "NdiLibrary.h"
 
+#include <chapelcast/VideoConvert.h>
+
 #include <QCoreApplication>
+#include <QDateTime>
 #include <QDesktopServices>
 #include <QDir>
+#include <QFile>
 #include <QFileInfo>
+#include <QImage>
+#include <QImageReader>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QLoggingCategory>
+#include <QRegularExpression>
+#include <QSaveFile>
 #include <QSettings>
 #include <QStandardPaths>
 #include <QUrl>
@@ -35,6 +47,8 @@ AppController::AppController(QObject* parent)
   connect(engine_, &OutputEngine::liveSourceChanged, this, &AppController::onLiveSourceChanged,
           Qt::QueuedConnection);
   connect(sacrament_, &SacramentSource::changed, this, &AppController::sacramentChanged);
+  connect(&setup_, &Prereqs::installed, this, &AppController::onInstalled);
+  connect(&setup_, &Prereqs::changed, this, &AppController::statusChanged);
 
   meterTimer_.setInterval(66);
   connect(&meterTimer_, &QTimer::timeout, this, [this] {
@@ -45,7 +59,7 @@ AppController::AppController(QObject* parent)
   statusTimer_.setInterval(1000);
   connect(&statusTimer_, &QTimer::timeout, this, &AppController::statusChanged);
 
-  // Reload when the settings file or the media folder changes (e.g. the STS drops in new images).
+  // Reload when the settings file or the media folder changes (someone drops in a new picture).
   reloadDebounce_.setSingleShot(true);
   reloadDebounce_.setInterval(500);
   connect(&reloadDebounce_, &QTimer::timeout, this, &AppController::reloadConfig);
@@ -58,6 +72,10 @@ AppController::AppController(QObject* parent)
 }
 
 AppController::~AppController() {
+  if (import_) {
+    import_->wait();
+    delete import_;
+  }
   finder_.stop();
   engine_->stop();
   audio_->stop();
@@ -66,60 +84,121 @@ AppController::~AppController() {
 
 void AppController::start() {
   qCInfo(lcApp) << "ChapelCast" << version() << "starting";
-  NdiLibrary::load();
-  finder_.start();
   engine_->start();
   audio_->start();
+  setup_.recheck();  // starts the camera search if NDI is there, see onInstalled()
   meterTimer_.start();
   statusTimer_.start();
+  emit statusChanged();
+}
+
+// Something became available, at startup or because Setup just installed it: use it right away.
+void AppController::onInstalled(const QString& id) {
+  if (id == QLatin1String("ndi")) finder_.start();
+  if (id == QLatin1String("vbcable") && !audio_->usingVbCable()) audio_->start();
   emit statusChanged();
 }
 
 // ---- settings ---------------------------------------------------------------------------------
 
 void AppController::applyConfig() {
+  // Pictures and videos dropped straight into the Media folder join the library by themselves.
+  if (config_.syncWithFolder(AppConfig::mediaFolder())) saveConfig();
   engine_->setFadeMs(config_.transitionMs);
   engine_->setStandbyText(config_.standbyText);
   sacrament_->apply(config_);
-  if (engine_->requested() == LiveSource::Sacrament) sacrament_->start();
 
   // Re-arm the watcher (editors often replace the file, which drops the watch).
   if (!watcher_.files().isEmpty()) watcher_.removePaths(watcher_.files());
   if (!watcher_.directories().isEmpty()) watcher_.removePaths(watcher_.directories());
   if (QFileInfo::exists(AppConfig::filePath())) watcher_.addPath(AppConfig::filePath());
   watcher_.addPath(AppConfig::mediaFolder());
+  appliedMedia_ = mediaState();
 
-  // Building's camera changed? Switch to it.
+  // The camera was changed? Switch to it.
   const QString want = wantedCamera();
   if (!want.isEmpty() && want != receiver_.sourceName() && sources_.contains(want)) connectSource(want);
   emit configChanged();
-  emit presetsChanged();
+}
+
+// Names, sizes and dates of everything in the Media folder.
+QString AppController::mediaState() {
+  QString state;
+  const QFileInfoList files = QDir(AppConfig::mediaFolder()).entryInfoList(QDir::Files, QDir::Name);
+  for (const QFileInfo& f : files)
+    state += QStringLiteral("%1/%2/%3;").arg(f.fileName()).arg(f.size()).arg(f.lastModified().toMSecsSinceEpoch());
+  return state;
 }
 
 void AppController::reloadConfig() {
   QString err;
   AppConfig loaded = AppConfig::load(&err);
+  // Our own save, or a change that makes no difference: leave the screens alone.
+  if (err.isEmpty() && configError_.isEmpty() && loaded.toBytes() == config_.toBytes() &&
+      mediaState() == appliedMedia_) {
+    if (!watcher_.files().contains(AppConfig::filePath())) watcher_.addPath(AppConfig::filePath());
+    return;
+  }
   if (err.isEmpty()) {
     config_ = loaded;
     configError_.clear();
   } else {
     // A typo while editing must not wipe the presets or the sacrament choice mid-meeting.
-    configError_ = err + QStringLiteral(" – still using the last good settings.");
+    configError_ = err + QStringLiteral(" \u2013 still using the last good settings.");
   }
   applyConfig();
 }
 
-void AppController::saveConfig() {
+bool AppController::saveConfig() {
   if (!configError_.isEmpty()) {
-    // Never overwrite a settings file we couldn't read: the STS would lose their edits.
+    // Never overwrite a settings file we couldn't read: someone's edits would be lost.
     qCWarning(lcApp) << "not saving settings while the file has a problem:" << configError_;
-    return;
+    return false;
   }
-  // Don't let our own write trigger a reload loop.
-  watcher_.blockSignals(true);
   QString err;
-  if (!config_.save(&err)) qCWarning(lcApp) << "could not save settings:" << err;
-  watcher_.blockSignals(false);
+  if (!config_.save(&err)) {
+    qCWarning(lcApp) << "could not save settings:" << err;
+    return false;
+  }
+  return true;
+}
+
+void AppController::resetBrokenSettings() {
+  if (configError_.isEmpty()) return;
+  const QString path = AppConfig::filePath();
+  const QString backup = MediaImport::freeName(AppConfig::folder(), QStringLiteral("chapelcast-config broken.json"));
+  if (QFile::exists(path) && !QFile::rename(path, QDir(AppConfig::folder()).filePath(backup))) return;
+  configError_.clear();
+  saveConfig();  // what we are running with: the last good settings, or the defaults
+  applyConfig();
+}
+
+bool AppController::saveSettings(const QVariantMap& v) {
+  AppConfig c = config_;
+  c.wardName = v.value(QStringLiteral("wardName"), c.wardName).toString().trimmed();
+  c.buildingName = v.value(QStringLiteral("buildingName"), c.buildingName).toString().trimmed();
+  c.sacramentText = v.value(QStringLiteral("sacramentText"), c.sacramentText).toString().trimmed();
+  c.standbyText = v.value(QStringLiteral("standbyText"), c.standbyText).toString().trimmed();
+  c.slideSeconds = qBound(3, v.value(QStringLiteral("slideSeconds"), c.slideSeconds).toInt(), 600);
+  c.transitionMs = qBound(0, v.value(QStringLiteral("fadeMs"), c.transitionMs).toInt(), 3000);
+  if (v.contains(QStringLiteral("presets"))) {
+    c.presets.clear();
+    const QVariantList list = v.value(QStringLiteral("presets")).toList();
+    for (const QVariant& p : list) {
+      const QVariantMap m = p.toMap();
+      const QString label = m.value(QStringLiteral("label")).toString().trimmed();
+      if (!label.isEmpty() && c.presets.size() < AppConfig::kMaxPresets)
+        c.presets.append({label, qBound(0, m.value(QStringLiteral("number")).toInt(), 99)});
+    }
+  }
+  const AppConfig before = config_;
+  config_ = c;
+  if (!saveConfig()) {
+    config_ = before;
+    return false;
+  }
+  applyConfig();
+  return true;
 }
 
 QString AppController::wantedCamera() const {
@@ -133,90 +212,197 @@ QVariantList AppController::presets() const {
   return list;
 }
 
-QString AppController::choiceType() const {
-  return config_.wardChoice.type == WardChoice::Type::Video ? QStringLiteral("video") : QStringLiteral("images");
-}
+// ---- sacrament screen library -----------------------------------------------------------------
 
-QVariantList AppController::libraryImages() const {
-  // In the ward's order first (selected), then the rest (not selected).
-  QStringList chosen = config_.wardChoice.images;
-  if (chosen.isEmpty())
-    for (const auto& i : config_.images) chosen << i.id;
+QVariantList AppController::library() const {
   QVariantList list;
   const QDir media(AppConfig::mediaFolder());
-  auto add = [&](const LibraryImage& i, bool selected) {
-    const QString path = media.filePath(i.file);
-    list.append(QVariantMap{{"id", i.id},
-                            {"file", i.file},
-                            {"url", QUrl::fromLocalFile(path)},
-                            {"present", QFileInfo::exists(path)},
-                            {"hasText", i.hasText},
-                            {"selected", selected}});
-  };
-  for (const QString& id : chosen)
-    if (const LibraryImage* i = config_.image(id)) add(*i, true);
-  for (const auto& i : config_.images)
-    if (!chosen.contains(i.id)) add(i, false);
-  return list;
-}
-
-QStringList AppController::libraryImageOrder() const {
-  QStringList ids;
-  for (const auto& i : config_.images) ids << i.id;
-  return ids;
-}
-
-QVariantList AppController::libraryVideos() const {
-  QVariantList list;
-  const QDir media(AppConfig::mediaFolder());
-  for (const auto& v : config_.videos) {
-    const QFileInfo fi(media.filePath(v.file));
-    const bool present = fi.exists();
-    const bool matches = present && (v.size <= 0 || fi.size() == v.size);
-    list.append(QVariantMap{{"id", v.id},
-                            {"title", v.title.isEmpty() ? v.file : v.title},
-                            {"file", v.file},
-                            {"present", present},
-                            {"matches", matches},
-                            {"selected", config_.wardChoice.type == WardChoice::Type::Video && config_.wardChoice.video == v.id}});
+  for (const auto& m : config_.library) {
+    const QFileInfo fi(media.filePath(m.file));
+    QUrl url = QUrl::fromLocalFile(fi.absoluteFilePath());
+    // An edited screen keeps its file name: make the thumbnail refresh.
+    url.setQuery(QString::number(fi.lastModified().toMSecsSinceEpoch()));
+    list.append(QVariantMap{{"id", m.id},
+                            {"title", m.title},
+                            {"url", url},
+                            {"video", m.video},
+                            {"present", fi.exists()},
+                            {"hasText", m.hasText},
+                            {"design", !m.design.isEmpty()}});
   }
   return list;
 }
 
-void AppController::chooseVideo(const QString& id) {
-  if (!config_.video(id)) return;
-  qCInfo(lcApp) << "ward chose sacrament video" << id;
-  config_.wardChoice.type = WardChoice::Type::Video;
-  config_.wardChoice.video = id;
-  saveConfig();
-  applyConfig();
+void AppController::addFiles(const QList<QUrl>& files) {
+  if (import_) return;
+  QStringList paths;
+  for (const QUrl& u : files)
+    if (u.isLocalFile()) paths << u.toLocalFile();
+  if (paths.isEmpty()) return;
+  auto result = std::make_shared<MediaImport::Result>();
+  const QString folder = AppConfig::mediaFolder();
+  import_ = QThread::create([result, folder, paths] { *result = MediaImport::copyInto(folder, paths); });
+  connect(import_, &QThread::finished, this, [this, result] {
+    import_->deleteLater();
+    import_ = nullptr;
+    applyConfig();  // picks the new files up from the folder
+    QStringList ids;
+    for (const QString& file : result->files)
+      for (const auto& m : config_.library)
+        if (m.file.compare(file, Qt::CaseInsensitive) == 0) ids << m.id;
+    qCInfo(lcApp) << "added" << result->files.size() << "file(s)" << result->problems;
+    emit importingChanged();
+    emit filesAdded(ids, result->problems.join(QLatin1Char('\n')));
+  });
+  import_->start();
+  emit importingChanged();
 }
 
-void AppController::chooseImages(const QStringList& orderedIds) {
-  QStringList valid;
-  for (const QString& id : orderedIds)
-    if (config_.image(id) && !valid.contains(id)) valid << id;
-  qCInfo(lcApp) << "ward chose sacrament images" << valid;
-  config_.wardChoice.type = WardChoice::Type::Images;
-  config_.wardChoice.images = valid;
-  saveConfig();
+bool AppController::useItems(const QStringList& orderedIds) {
+  const QStringList before = config_.chosen;
+  config_.chosen = config_.validChoice(orderedIds);
+  if (!saveConfig()) {
+    config_.chosen = before;
+    return false;
+  }
+  qCInfo(lcApp) << "sacrament screen chosen:" << config_.chosen;
   applyConfig();
+  return true;
 }
 
-void AppController::setFadeMs(int ms) {
-  ms = qBound(0, ms, 3000);
-  if (ms == config_.transitionMs) return;
-  config_.transitionMs = ms;
-  engine_->setFadeMs(ms);
+bool AppController::setHasText(const QString& id, bool hasText) {
+  MediaItem* m = config_.item(id);
+  if (!m || m->video) return false;
+  if (m->hasText == hasText) return true;
+  m->hasText = hasText;
+  if (!saveConfig()) {
+    m->hasText = !hasText;
+    return false;
+  }
+  applyConfig();
+  return true;
+}
+
+bool AppController::renameItem(const QString& id, const QString& title) {
+  MediaItem* m = config_.item(id);
+  if (!m || title.trimmed().isEmpty()) return false;
+  const QString before = m->title;
+  m->title = title.trimmed();
+  if (!saveConfig()) {
+    m->title = before;
+    return false;
+  }
+  applyConfig();
+  return true;
+}
+
+bool AppController::removeItem(const QString& id) {
+  const MediaItem* found = config_.item(id);
+  if (!found || !configError_.isEmpty()) return false;
+  const MediaItem m = *found;
+  const QString path = QDir(AppConfig::mediaFolder()).filePath(m.file);
+  config_.chosen.removeAll(id);
+  sacrament_->apply(config_);  // lets go of a video first: Windows won't delete an open file
+  if (QFileInfo::exists(path) && !QFile::moveToTrash(path)) {
+    qCWarning(lcApp) << "could not remove" << path;
+    reloadConfig();
+    return false;
+  }
+  if (!m.design.isEmpty()) QFile::remove(QDir(AppConfig::designsFolder()).filePath(m.design + QStringLiteral(".json")));
+  config_.library.removeIf([&](const MediaItem& x) { return x.id == id; });
   saveConfig();
-  emit configChanged();
+  applyConfig();
+  return true;
+}
+
+// ---- screen builder ---------------------------------------------------------------------------
+
+QVariantMap AppController::newDesign() const { return DesignRenderer::defaultDesign(config_.sacramentText); }
+QVariantMap AppController::newLayer(const QString& text) const { return DesignRenderer::defaultLayer(text); }
+
+bool AppController::canOpenPicture(const QString& path) const {
+  QImageReader r(path);
+  return r.canRead();
+}
+
+QVariantMap AppController::designFor(const QString& id) const {
+  const MediaItem* m = config_.item(id);
+  if (!m || m->video) return newDesign();
+  const QDir designs(AppConfig::designsFolder());
+  if (!m->design.isEmpty()) {
+    QFile f(designs.filePath(m->design + QStringLiteral(".json")));
+    if (f.open(QIODevice::ReadOnly)) {
+      QVariantMap d = QJsonDocument::fromJson(f.readAll()).object().toVariantMap();
+      const QString photo = QFileInfo(d.value(QStringLiteral("background")).toString()).fileName();
+      if (!photo.isEmpty()) d.insert(QStringLiteral("background"), designs.filePath(photo));
+      if (d.contains(QStringLiteral("layers"))) return d;
+    }
+  }
+  // An ordinary picture (or one whose design file is gone): add words on top of it.
+  QVariantMap d = newDesign();
+  d.insert(QStringLiteral("background"), QDir(AppConfig::mediaFolder()).filePath(m->file));
+  return d;
+}
+
+QString AppController::saveDesign(const QString& id, const QString& title, const QVariantMap& design) {
+  if (!configError_.isEmpty()) return {};
+  const QDir media(AppConfig::mediaFolder());
+  const QDir designs(AppConfig::designsFolder());
+  QDir().mkpath(designs.path());
+
+  const QImage image = DesignRenderer::render(design, QSize(chapelcast::kOutputWidth, chapelcast::kOutputHeight));
+  if (image.isNull()) return {};
+
+  // Editing one of our screens replaces it; adding words to an ordinary picture makes a new one.
+  MediaItem* existing = config_.item(id);
+  if (existing && existing->design.isEmpty()) existing = nullptr;
+  MediaItem m = existing ? *existing : MediaItem{};
+  const QString name = title.trimmed().isEmpty() ? config_.sacramentText : title.trimmed();
+  if (!existing) {
+    m.id = AppConfig::newId();
+    m.design = m.id;
+    m.hasText = true;
+    QString safe = name;
+    static const QRegularExpression bad(QStringLiteral("[^\\w \\-()]"), QRegularExpression::UseUnicodePropertiesOption);
+    safe = safe.replace(bad, QString()).simplified().left(60);
+    m.file = MediaImport::freeName(media.path(), (safe.isEmpty() ? QStringLiteral("Screen") : safe) + QStringLiteral(".png"));
+  }
+  m.title = name;
+
+  // Keep our own copy of the photo so the screen can still be edited when the original moves.
+  QVariantMap stored = design;
+  const QString photo = design.value(QStringLiteral("background")).toString();
+  if (!photo.isEmpty()) {
+    const QFileInfo fi(photo);
+    QString photoName = fi.fileName();
+    if (fi.isFile() && QFileInfo(fi.absolutePath()) != QFileInfo(designs.absolutePath())) {
+      photoName = MediaImport::freeName(designs.path(), photoName);
+      if (!QFile::copy(photo, designs.filePath(photoName))) return {};
+    }
+    stored.insert(QStringLiteral("background"), photoName);
+  }
+  QSaveFile json(designs.filePath(m.design + QStringLiteral(".json")));
+  if (!json.open(QIODevice::WriteOnly)) return {};
+  json.write(QJsonDocument(QJsonObject::fromVariantMap(stored)).toJson());
+  QSaveFile png(media.filePath(m.file));
+  if (!png.open(QIODevice::WriteOnly) || !image.convertToFormat(QImage::Format_RGB888).save(&png, "PNG", 60)) return {};
+  if (!json.commit() || !png.commit()) return {};
+
+  if (existing)
+    *existing = m;
+  else
+    config_.library.append(m);
+  if (!saveConfig()) return {};
+  applyConfig();
+  qCInfo(lcApp) << "saved screen" << m.title << "as" << m.file;
+  return m.id;
 }
 
 void AppController::setPresetFromZero(bool fromZero) {
   if (fromZero == presetFromZero_) return;
   presetFromZero_ = fromZero;
   QSettings().setValue(QStringLiteral("presets/fromZero"), fromZero);
-  emit presetsChanged();
+  emit configChanged();
 }
 
 // ---- operator actions -------------------------------------------------------------------------
@@ -265,7 +451,7 @@ void AppController::connectSource(const QString& name) {
   if (receiver_.start(name)) {
     QSettings().setValue(QStringLiteral("camera/lastSource"), name);
     if (config_.cameraNdiName != name) {
-      config_.cameraNdiName = name;  // the STS sets this on the website later
+      config_.cameraNdiName = name;
       saveConfig();
     }
   }
@@ -304,7 +490,7 @@ QString AppController::cameraStatus() const {
   const QString src = receiver_.sourceName();
   if (src.isEmpty()) {
     const QString want = wantedCamera();
-    return want.isEmpty() ? QStringLiteral("No camera set (choose one in Status)")
+    return want.isEmpty() ? QStringLiteral("No camera chosen yet")
                           : QStringLiteral("Looking for %1 …").arg(want);
   }
   if (cameraReceiving()) return QStringLiteral("Camera connected");
@@ -317,7 +503,6 @@ QString AppController::logFolder() const {
 
 QString AppController::version() const { return QCoreApplication::applicationVersion(); }
 
-void AppController::openConfigFile() { QDesktopServices::openUrl(QUrl::fromLocalFile(AppConfig::filePath())); }
 void AppController::openMediaFolder() { QDesktopServices::openUrl(QUrl::fromLocalFile(AppConfig::mediaFolder())); }
 void AppController::openLogFolder() { QDesktopServices::openUrl(QUrl::fromLocalFile(logFolder())); }
 

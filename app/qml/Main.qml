@@ -1,11 +1,11 @@
 // The volunteer screen: what Zoom sees, Camera / Sacrament / Mute, the camera presets, and a camera check
-// while the sacrament screen is on. Everything technical lives in the Status window.
+// while the sacrament screen is on. Everything technical lives in the Setup, Settings and Status windows.
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import ChapelCast
 
-ApplicationWindow {
+DarkWindow {
     id: win
     width: 1280
     height: 800
@@ -13,7 +13,6 @@ ApplicationWindow {
     minimumHeight: 720
     visible: true
     title: "ChapelCast" + (app.wardName !== "" ? " – " + app.wardName : "")
-    color: "#0F1419"
 
     readonly property color panel: "#1A2129"
     readonly property color border: "#33404D"
@@ -27,12 +26,18 @@ ApplicationWindow {
 
     // The most important problem, if any. Shown as a banner over the top bar so nothing below moves.
     readonly property var banner: {
+        if (!app.ndiOk)
+            return { level: "bad", setup: true, text: "ChapelCast can’t receive the camera yet. Click here to finish the setup." }
+        if (app.requested === "camera" && app.onAir === "standby" && app.currentSource === "")
+            return { level: "bad", setup: true, text: "No camera yet. Click here to choose the chapel camera." }
         if (app.requested === "camera" && app.onAir === "standby")
             return { level: "bad", text: "Camera lost – Zoom is showing “We’ll be right back”. Check the camera’s power and network cable; it will come back by itself." }
         if (!app.vcamOk)
-            return { level: "bad", text: "ChapelCast Camera is not installed, so Zoom can’t see anything. Ask your stake technology specialist." }
+            return { level: "bad", setup: true, text: "Zoom can’t see ChapelCast yet. Click here to finish the setup." }
         if (!app.vbCableOk)
-            return { level: "bad", text: "VB-CABLE was not found, so Zoom can’t hear ChapelCast. Ask your stake technology specialist." }
+            return { level: "bad", setup: true, text: "Zoom can’t hear ChapelCast yet. Click here to finish the setup." }
+        if (app.setup.cableIsDefaultSpeaker)
+            return { level: "warn", setup: true, text: "Windows is using VB-CABLE as its speaker, so Zoom’s own sound would echo into the meeting. Click here to fix it." }
         if (app.configError !== "")
             return { level: "warn", text: app.configError }
         if (app.sacramentWarning !== "")
@@ -40,7 +45,7 @@ ApplicationWindow {
         return null
     }
 
-    function showStatus() { statusWindow.show(); statusWindow.raise(); statusWindow.requestActivate() }
+    function showStatus() { statusWindow.present() }
 
     component BigButton: Button {
         id: bb
@@ -94,6 +99,8 @@ ApplicationWindow {
                 Layout.fillWidth: true
             }
             SmallButton { id: sacramentButton; text: "Sacrament screen…"; onClicked: sacramentPanel.openPanel() }
+            SmallButton { text: "Settings"; onClicked: settingsWindow.present() }
+            SmallButton { text: "Setup"; onClicked: setupWindow.present() }
             SmallButton { text: "Status"; onClicked: win.showStatus() }
         }
         // Covers the name area only, so the two buttons stay usable.
@@ -114,7 +121,11 @@ ApplicationWindow {
                 maximumLineCount: 2
                 elide: Text.ElideRight
             }
-            MouseArea { anchors.fill: parent; onClicked: win.showStatus() }
+            MouseArea {
+                anchors.fill: parent
+                cursorShape: Qt.PointingHandCursor
+                onClicked: win.banner && win.banner.setup ? setupWindow.present() : win.showStatus()
+            }
         }
     }
 
@@ -319,5 +330,11 @@ ApplicationWindow {
     }
 
     StatusWindow { id: statusWindow }
-    SacramentPanel { id: sacramentPanel }
+    SettingsWindow { id: settingsWindow }
+    SetupWindow { id: setupWindow }
+    ScreenBuilder { id: screenBuilder; onSaved: function (id, use) { sacramentPanel.screenSaved(id, use) } }
+    SacramentPanel { id: sacramentPanel; builder: screenBuilder }
+
+    // First run, or something was uninstalled: open Setup by itself.
+    Timer { interval: 800; running: true; onTriggered: if (!app.setup.allOk) setupWindow.present() }
 }

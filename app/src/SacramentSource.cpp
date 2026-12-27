@@ -3,6 +3,7 @@
 #include <chapelcast/Slideshow.h>
 #include <chapelcast/VideoConvert.h>
 
+#include <QDateTime>
 #include <QDir>
 #include <QFileInfo>
 #include <QFont>
@@ -72,85 +73,93 @@ std::vector<uint8_t> SacramentSource::renderSlide(const QImage& image, const QSt
 }
 
 void SacramentSource::apply(const AppConfig& config) {
-  QStringList warnings;       // shown to volunteers
-  QStringList imageWarnings;  // only matter when the pictures are what's shown
+  QStringList warnings;
   const QDir media(AppConfig::mediaFolder());
-
-  // Images: the ward's ordered choice, or all of the stake's images if it chose none.
-  QStringList ids = config.wardChoice.images;
-  if (ids.isEmpty())
-    for (const auto& i : config.images) ids << i.id;
   auto slides = std::make_shared<Slides>();
   slides->holdMs = config.slideSeconds * 1000;
   slides->fadeMs = static_cast<int>(config.slideFadeSeconds * 1000);
-  for (const QString& id : ids) {
-    const LibraryImage* li = config.image(id);
-    if (!li) continue;
-    const QString path = media.filePath(li->file);
-    QImageReader reader(path);
-    reader.setAutoTransform(true);  // respect phone-photo rotation
-    const QImage img = reader.read();
-    if (img.isNull()) {
-      imageWarnings << QStringLiteral("Image %1 is missing from the Media folder").arg(li->file);
+  QHash<QString, Frame> kept;
+  QString video;
+  QString title;
+
+  for (const QString& id : config.chosen) {
+    const MediaItem* m = config.item(id);
+    if (!m) continue;
+    const QFileInfo fi(media.filePath(m->file));
+    if (!fi.exists()) {
+      warnings << QStringLiteral("\u201c%1\u201d is missing from the Media folder").arg(m->title);
       continue;
     }
-    slides->frames.push_back(renderSlide(img, li->hasText ? QString() : config.sacramentText));
-  }
-
-  // Video: only if the ward chose one, the file is present, and it is the one the STS assigned.
-  bool useVideo = false;
-  QString videoName;
-  if (config.wardChoice.type == WardChoice::Type::Video) {
-    const LibraryVideo* lv = config.video(config.wardChoice.video);
-    if (!lv) {
-      warnings << QStringLiteral("The chosen video is not in the stake's library");
-    } else {
-      const QFileInfo fi(media.filePath(lv->file));
-      videoName = lv->file;
-      if (!fi.exists()) {
-        warnings << QStringLiteral("Video %1 is not in Documents\\ChapelCast\\Media").arg(lv->file);
-      } else if (lv->size > 0 && fi.size() != lv->size) {
-        warnings << QStringLiteral("%1 isn't the video your STS assigned").arg(lv->file);
-        qCWarning(lcSacrament) << "video size" << fi.size() << "expected" << lv->size;
-      } else {
-        useVideo = true;
-        if (media_->file() != fi.absoluteFilePath()) media_->setFile(fi.absoluteFilePath());
-      }
+    title = m->title;
+    if (m->video) {
+      video = fi.absoluteFilePath();
+      break;
     }
+    const QString band = m->hasText ? QString() : config.sacramentText;
+    const QString key = QStringLiteral("%1|%2|%3|%4")
+                            .arg(m->file).arg(fi.lastModified().toMSecsSinceEpoch()).arg(fi.size()).arg(band);
+    Frame frame = rendered_.value(key);
+    if (!frame) {
+      QImageReader reader(fi.absoluteFilePath());
+      reader.setAutoTransform(true);  // respect phone-photo rotation
+      const QImage img = reader.read();
+      if (img.isNull()) {
+        warnings << QStringLiteral("\u201c%1\u201d can\u2019t be opened as a picture").arg(m->title);
+        continue;
+      }
+      frame = std::make_shared<const std::vector<uint8_t>>(renderSlide(img, band));
+    }
+    kept.insert(key, frame);
+    slides->frames.push_back(frame);
   }
-  if (!useVideo) media_->setFile(QString());
+  rendered_ = kept;
 
+  const bool useVideo = !video.isEmpty();
+  const int count = static_cast<int>(slides->frames.size());
   {
     std::lock_guard<std::mutex> lock(mutex_);
     slides_ = slides;
     plain_ = renderSlide(QImage(), config.sacramentText);
   }
+  if (useVideo) {
+    if (media_->file() != video) {
+      media_->setFile(video);
+      videoChanged_ = true;  // don't show the previous video's last picture
+      if (onAir_)
+        media_->restart();
+      else
+        media_->pause();  // loads the first picture, so pressing Sacrament shows it at once
+    }
+  } else if (!media_->file().isEmpty()) {
+    media_->setFile(QString());
+  }
   usingVideo_ = useVideo;
 
   if (useVideo) {
-    summary_ = QStringLiteral("Video: %1").arg(videoName);
-  } else if (!slides->frames.empty()) {
-    summary_ = slides->frames.size() == 1 ? QStringLiteral("1 image")
-                                          : QStringLiteral("%1 images").arg(slides->frames.size());
-    if (config.wardChoice.type == WardChoice::Type::Video) summary_ += QStringLiteral(" (instead of the video)");
+    summary_ = QStringLiteral("Video: %1").arg(title);
+  } else if (count > 0) {
+    summary_ = count == 1 ? title : QStringLiteral("%1 pictures").arg(count);
   } else {
-    summary_ = QStringLiteral("Plain “%1” screen").arg(config.sacramentText);
+    summary_ = QStringLiteral("Plain \u201c%1\u201d screen").arg(config.sacramentText);
   }
-  if (!useVideo) warnings << imageWarnings;
-  warning_ = warnings.join(QStringLiteral(" · "));
-  qCInfo(lcSacrament) << "sacrament screen:" << summary_ << (warning_.isEmpty() ? QString() : "- " + warning_);
+  warning_ = warnings.join(QStringLiteral(" \u00b7 "));
+  qCInfo(lcSacrament) << "sacrament screen:" << summary_ << warning_;
   emit changed();
 }
 
 void SacramentSource::start() {
-  haveVideoFrame_ = false;
+  onAir_ = true;
   if (usingVideo_) media_->restart();
 }
 
-void SacramentSource::stop() { media_->pause(); }
+void SacramentSource::stop() {
+  onAir_ = false;
+  if (usingVideo_) media_->rewind();
+}
 
 void SacramentSource::render(int64_t elapsedMs, std::vector<uint8_t>& out) {
   if (usingVideo_) {
+    if (videoChanged_.exchange(false)) haveVideoFrame_ = false;
     if (media_->latestFrame(videoFrame_)) {
       bgraToBgr24Fit(videoFrame_.data.data(), videoFrame_.width, videoFrame_.height, videoFrame_.stride,
                      videoBgr_.data(), kOutputWidth, kOutputHeight);
@@ -160,7 +169,7 @@ void SacramentSource::render(int64_t elapsedMs, std::vector<uint8_t>& out) {
       std::memcpy(out.data(), videoBgr_.data(), out.size());
       return;
     }
-    // First moments while the video starts: fall through to the images / plain screen.
+    // First moments while the video starts: fall through to the plain screen.
   }
 
   std::shared_ptr<const Slides> slides;
@@ -174,7 +183,7 @@ void SacramentSource::render(int64_t elapsedMs, std::vector<uint8_t>& out) {
   }
   const SlidePosition pos =
       slideAt(elapsedMs, static_cast<int>(slides->frames.size()), slides->holdMs, slides->fadeMs);
-  const auto& a = slides->frames[pos.index];
-  const auto& b = slides->frames[pos.next];
+  const auto& a = *slides->frames[pos.index];
+  const auto& b = *slides->frames[pos.next];
   blendBytes(a.data(), b.data(), out.data(), out.size(), pos.blend);
 }

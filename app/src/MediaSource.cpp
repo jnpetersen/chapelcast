@@ -97,7 +97,15 @@ void MediaSource::restart() {
   player_->play();
 }
 
-void MediaSource::pause() { player_->pause(); }
+void MediaSource::pause() {
+  if (fileExists()) player_->pause();
+}
+
+void MediaSource::rewind() {
+  if (!fileExists()) return;
+  player_->pause();
+  player_->setPosition(0);
+}
 
 void MediaSource::onVideoFrame(const QVideoFrame& frame) {
   if (!frame.isValid()) return;
