@@ -1,5 +1,5 @@
 #pragma once
-// Plays a media file (milestone-1 test: the sacrament video) and exposes its frames and audio the
+// Plays a media file (the sacrament video) and exposes its frames and audio the
 // same way NdiReceiver does, so the output engine and mixer can crossfade between them.
 //
 // Video frames arrive through a QVideoSink; audio through QAudioBufferOutput (Qt 6.8+), converted to

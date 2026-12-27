@@ -1,7 +1,7 @@
 @echo off
 rem Registers "ChapelCast Camera" with Windows so Zoom can see it.
 rem Run once, as administrator, AFTER placing this folder where it will stay (e.g. C:\ChapelCast).
-rem (Milestone 5 replaces this with a real installer.)
+rem For test builds. Everyone else should use ChapelCast-Setup-x.y.z.exe.
 
 net session >nul 2>&1
 if %errorlevel% neq 0 (

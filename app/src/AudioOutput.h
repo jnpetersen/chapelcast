@@ -48,6 +48,7 @@ class AudioOutput : public QObject {
   bool usingVbCable() const { return usingVbCable_; }
   QString status() const { return status_; }
   static bool vbCableInstalled();
+  static bool vbCableIsDefaultSpeaker();
 
  private:
   std::shared_ptr<chapelcast::ProgramMixer> mixer_;

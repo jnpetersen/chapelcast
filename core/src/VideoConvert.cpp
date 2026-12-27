@@ -77,7 +77,7 @@ void bgraToBgr24Fit(const uint8_t* src, int srcW, int srcH, int srcStride,
   }
 
   // Scaled: nearest-neighbour sampling with a precomputed column map. Good enough for the
-  // milestone-1 pipeline; the GPU compositor in milestone 2 replaces this for quality scaling.
+  // CPU pipeline.
   std::vector<int> xmap(static_cast<size_t>(fr.w));
   for (int x = 0; x < fr.w; ++x) {
     xmap[x] = std::min(srcW - 1, static_cast<int>((static_cast<int64_t>(x) * 2 + 1) * srcW / (2 * fr.w)));

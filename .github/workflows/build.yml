@@ -44,6 +44,7 @@ jobs:
       - name: Build app + vcam (x64)
         shell: pwsh
         run: |
+          $PSNativeCommandUseErrorActionPreference = $true  # a failed command fails the step
           cmake -S . -B build-x64 -G Ninja -DCMAKE_BUILD_TYPE=Release
           cmake --build build-x64
           ctest --test-dir build-x64 --output-on-failure
@@ -58,6 +59,7 @@ jobs:
       - name: Build vcam (x86, for 32-bit apps)
         shell: pwsh
         run: |
+          $PSNativeCommandUseErrorActionPreference = $true  # a failed command fails the step
           cmake -S . -B build-x86 -G Ninja -DCMAKE_BUILD_TYPE=Release -DCHAPELCAST_BUILD_APP=OFF -DCHAPELCAST_BUILD_TESTS=OFF
           cmake --build build-x86
           New-Item -ItemType Directory -Force dist/ChapelCast/x86 | Out-Null
@@ -103,10 +105,7 @@ jobs:
         shell: pwsh
         run: packaging/windows/test-prereq.ps1 ndi
 
-      # Windows may show a "trust this publisher?" question that nobody can answer here, so this one
-      # may not fail the build.
       - name: Install VB-CABLE from ChapelCast
-        continue-on-error: true
         shell: pwsh
         run: |
           Start-Service Audiosrv -ErrorAction Continue

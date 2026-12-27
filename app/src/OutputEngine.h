@@ -8,7 +8,7 @@
 //     and the camera comes back by itself when its picture returns.
 // Every change is a crossfade (video here; audio in ProgramMixer, driven by liveSourceChanged).
 //
-// Milestone 1 composes on the CPU. Milestone 2 moves composition to the Qt Quick scene compositor.
+// Everything is composited on the CPU.
 
 #include "SacramentSource.h"
 #include "NdiReceiver.h"

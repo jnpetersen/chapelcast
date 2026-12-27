@@ -40,7 +40,8 @@ target_include_directories(ChapelCast SYSTEM PRIVATE ${PROJECT_SOURCE_DIR}/third
 target_compile_definitions(ChapelCast PRIVATE CHAPELCAST_VERSION="${PROJECT_VERSION}")
 target_link_libraries(ChapelCast PRIVATE chapelcast_core Qt6::Quick Qt6::QuickControls2 Qt6::Multimedia Qt6::Network)
 if(WIN32)
-  target_link_libraries(ChapelCast PRIVATE winmm advapi32 shell32 ole32 wintrust crypt32)
+  target_link_libraries(ChapelCast PRIVATE winmm advapi32 shell32 ole32 wintrust crypt32
+    Qt6::MultimediaPrivate)  # AudioOutput.cpp: fresh device list
   set_target_properties(ChapelCast PROPERTIES OUTPUT_NAME ChapelCast)
 endif()
 
@@ -57,7 +58,9 @@ if(CHAPELCAST_BUILD_TESTS)
   target_include_directories(app_tests PRIVATE src)
   target_link_libraries(app_tests PRIVATE chapelcast_core Qt6::Quick)
   add_test(NAME app_tests COMMAND app_tests)
-  set_tests_properties(app_tests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+  if(NOT WIN32)  # on Windows the offscreen platform has no fonts
+    set_tests_properties(app_tests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+  endif()
 
   if(Qt6_VERSION VERSION_GREATER_EQUAL 6.8)  # older Qt can't hand us the video's sound
     qt_add_executable(media_tests

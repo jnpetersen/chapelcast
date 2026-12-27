@@ -9,7 +9,6 @@
 #include <QDesktopServices>
 #include <QDir>
 #include <QLoggingCategory>
-#include <QMediaDevices>
 #include <QNetworkReply>
 #include <QStandardPaths>
 #include <QUrl>
@@ -134,7 +133,7 @@ void Prereqs::recheck() {
     any = true;
     if (ok) emit installed(QString::fromLatin1(kSources[i].id));
   }
-  const bool isDefault = QMediaDevices::defaultAudioOutput().description().contains(QStringLiteral("CABLE Input"), Qt::CaseInsensitive);
+  const bool isDefault = AudioOutput::vbCableIsDefaultSpeaker();
   if (isDefault != cableIsDefault_) {
     cableIsDefault_ = isDefault;
     any = true;
