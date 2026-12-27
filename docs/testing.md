@@ -9,7 +9,10 @@
    - **VB-CABLE:** Windows asks for permission, and may ask whether to trust VB-Audio. Choose **Install**.
      If Setup says to restart the computer, do that and open ChapelCast again.
    - If a download is blocked at the building, use **Open download page**, or install both at home first.
-3. In Setup, choose the chapel camera.
+   - The NDI Runtime is only for network (NDI) cameras. With a USB, built-in or capture-card camera, choose the camera
+     first (step 3) and Setup skips it.
+3. In Setup, choose the chapel camera. For a USB, built-in or capture-card camera, also choose where the chapel sound
+   comes from.
 4. In Zoom: video **ChapelCast Camera**, microphone **CABLE Output**, speaker = the **real** speakers or headphones,
    and turn on **Original sound for musicians**.
 
@@ -35,6 +38,21 @@ If you used a test build with `install.bat`, run its `uninstall.bat` as administ
 | 11 | Press **Camera** | Crossfade back, and chapel sound returns. |
 | 12 | Unplug the camera's network cable | "We'll be right back" within about 2 s. It comes back by itself. |
 | 13 | Talk in the Zoom meeting from another device | It is **not** heard back in the meeting (no echo). |
+
+### With a USB, built-in or capture-card camera
+
+| # | Do | Expect |
+|---|---|---|
+| 1 | Choose it in **Setup** or **Settings**, and choose the sound | Picture within a few seconds, and the sound meter moves. The preset buttons go away. |
+| 2 | Press **Sacrament** and talk near the microphone | The meter stays still: nothing from the chapel is heard. |
+| 3 | Unplug the camera | "We'll be right back". Plug it in again: it returns by itself, within about 10 s. |
+
+- Only one program can usually use a camera. In Zoom, always choose **ChapelCast Camera**, never the camera itself.
+- **Echo:** a microphone also picks up the computer's speakers. Turn them down or use headphones.
+- A capture card shows its own black or "no signal" picture when its HDMI cable is loose. ChapelCast can't tell that
+  from a real picture, so it won't switch to "We'll be right back".
+- **A capture card isn't listed:** ChapelCast lists the devices that Windows' own Camera app can use. Most USB capture
+  cards work that way; some older or professional cards don't.
 
 ## If something is wrong
 

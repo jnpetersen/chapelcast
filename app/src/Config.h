@@ -35,7 +35,13 @@ struct AppConfig {
   double slideFadeSeconds = 2.0;
   int transitionMs = 750;
 
-  QString cameraNdiName;  // empty: use the camera last connected
+  bool localCamera = false;  // use the USB/built-in camera below instead of the NDI one
+  QString cameraNdiName;     // empty: use the camera last connected
+  QString localCameraId;
+  QString localCameraName;
+  QString soundId;           // local cameras: the microphone to use; kNoSound = chosen to be silent,
+  QString soundName;         // empty = not chosen yet
+  static constexpr const char* kNoSound = "none";
   QList<PresetConfig> presets;
 
   QList<MediaItem> library;

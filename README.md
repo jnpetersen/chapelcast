@@ -1,7 +1,7 @@
 # ChapelCast
 
-ChapelCast is a free, open-source Windows app for volunteers who run chapel Zoom broadcasts. It sends an NDI chapel
-camera into Zoom as a webcam called **ChapelCast Camera**, with the camera's sound as a microphone. With one button it
+ChapelCast is a free, open-source Windows app for volunteers who run chapel Zoom broadcasts. It sends the chapel
+camera (NDI, USB, built-in, or HDMI through a capture card) into Zoom as a webcam called **ChapelCast Camera**, with the camera's sound as a microphone. With one button it
 switches to a reverent sacrament screen, so the sacrament is never broadcast. The sacrament screen can be any picture,
 slideshow or video, or one you make in the app from a photo and your own words.
 

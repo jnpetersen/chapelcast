@@ -8,14 +8,6 @@
 
 Q_DECLARE_LOGGING_CATEGORY(lcNdi)
 
-namespace {
-int64_t nowNs() {
-  return std::chrono::duration_cast<std::chrono::nanoseconds>(
-             std::chrono::steady_clock::now().time_since_epoch())
-      .count();
-}
-}  // namespace
-
 NdiReceiver::NdiReceiver(std::shared_ptr<chapelcast::AudioRing> audio) : audio_(std::move(audio)) {}
 
 NdiReceiver::~NdiReceiver() { stop(); }
@@ -99,7 +91,7 @@ void NdiReceiver::run() {
           frame_.data.resize(bytes);
           std::memcpy(frame_.data.data(), video.p_data, bytes);
           ++frame_.seq;
-          lastVideoNs_ = nowNs();
+          lastVideoNs_ = steadyNowNs();
         }
         ndi->recv_free_video_v2(recv, &video);
         break;
@@ -144,7 +136,7 @@ bool NdiReceiver::latestFrame(VideoFrame& out) const {
 int64_t NdiReceiver::msSinceLastVideo() const {
   const int64_t last = lastVideoNs_;
   if (last == 0) return INT64_MAX / 2;
-  return (nowNs() - last) / 1000000;
+  return (steadyNowNs() - last) / 1000000;
 }
 
 bool NdiReceiver::recallPreset(int preset, float speed) {

@@ -31,7 +31,7 @@ struct Source {
 
 // Order matches Prereqs::Id.
 const Source kSources[] = {
-    {"ndi", "NDI Runtime", "Lets ChapelCast find and receive the chapel camera.",
+    {"ndi", "NDI Runtime", "For network (NDI) cameras such as BirdDog. Not needed for a USB or built-in camera.",
      "Made by Vizrt NDI AB. Its installer shows the NDI license to accept.", "https://ndi.video/tools/",
      "https://downloads.ndi.tv/SDK/NDI_SDK/NDI%206%20Runtime.exe", "NDI-Runtime.exe", "",
      "Vizrt|NDI AB|NewTek"},
@@ -89,6 +89,7 @@ QVariantList Prereqs::items() const {
                             {"credit", kSources[i].credit},
                             {"page", kSources[i].page},
                             {"ok", it.ok},
+                            {"needed", needed(static_cast<Id>(i))},
                             {"state", it.state},
                             {"message", it.message},
                             {"progress", it.progress}});
@@ -97,8 +98,8 @@ QVariantList Prereqs::items() const {
 }
 
 bool Prereqs::allOk() const {
-  for (const Item& i : items_)
-    if (!i.ok) return false;
+  for (int i = 0; i < Count; ++i)
+    if (!items_[i].ok && needed(static_cast<Id>(i))) return false;
   return true;
 }
 
@@ -150,13 +151,19 @@ void Prereqs::openPage(const QString& id) {
   if (i != None && kSources[i].page[0]) QDesktopServices::openUrl(QUrl(QString::fromLatin1(kSources[i].page)));
 }
 
+void Prereqs::setNdiNeeded(bool needed) {
+  if (needed == ndiNeeded_) return;
+  ndiNeeded_ = needed;
+  emit changed();
+}
+
 void Prereqs::openSoundSettings() { QDesktopServices::openUrl(QUrl(QStringLiteral("ms-settings:sound"))); }
 
 void Prereqs::installMissing() {
   if (busy()) return;
   queueAll_ = true;
   for (int i = 0; i < Count; ++i)
-    if (!items_[i].ok && items_[i].state != QLatin1String("restart")) {
+    if (!items_[i].ok && needed(static_cast<Id>(i)) && items_[i].state != QLatin1String("restart")) {
       install(QString::fromLatin1(kSources[i].id));
       return;
     }

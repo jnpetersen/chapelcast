@@ -11,7 +11,7 @@
 // Everything is composited on the CPU.
 
 #include "SacramentSource.h"
-#include "NdiReceiver.h"
+#include "CameraFeed.h"
 #include "VirtualCamera.h"
 
 #include <chapelcast/Audio.h>
@@ -27,7 +27,7 @@
 class OutputEngine : public QObject {
   Q_OBJECT
  public:
-  OutputEngine(NdiReceiver* receiver, SacramentSource* sacrament, QObject* parent = nullptr);
+  OutputEngine(SacramentSource* sacrament, QObject* parent = nullptr);
   ~OutputEngine() override;
 
   void start();
@@ -36,6 +36,8 @@ class OutputEngine : public QObject {
   // Operator's choice: LiveSource::Camera or LiveSource::Sacrament. Any thread.
   void request(chapelcast::LiveSource source) { requested_ = static_cast<int>(source); }
   chapelcast::LiveSource requested() const { return static_cast<chapelcast::LiveSource>(requested_.load()); }
+  // Which camera is "the camera". Must outlive the engine. Any thread.
+  void setCamera(CameraFeed* camera) { camera_ = camera; }
   void setFadeMs(int ms) { fadeMs_ = ms; }
   // UI thread: text of the "We'll be right back" screen.
   void setStandbyText(const QString& text);
@@ -61,7 +63,7 @@ class OutputEngine : public QObject {
   void renderSource(chapelcast::LiveSource source, std::vector<uint8_t>& out);
   bool updateCamera();  // pulls the newest camera frame into cameraBgr_; returns false if stale
 
-  NdiReceiver* receiver_;
+  std::atomic<CameraFeed*> camera_{nullptr};
   SacramentSource* sacrament_;
   VirtualCamera vcam_;
   QString vcamStatus_;

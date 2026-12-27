@@ -35,7 +35,14 @@ QJsonObject toJson(const AppConfig& c) {
                    {"slideSeconds", c.slideSeconds},
                    {"slideFadeSeconds", c.slideFadeSeconds},
                    {"transitionMs", c.transitionMs}}},
-      {"camera", QJsonObject{{"ndiName", c.cameraNdiName}, {"presets", presets}}},
+      {"camera", 
+       QJsonObject{{"type", c.localCamera ? "local" : "ndi"},
+                   {"ndiName", c.cameraNdiName},
+                   {"localId", c.localCameraId},
+                   {"localName", c.localCameraName},
+                   {"soundId", c.soundId},
+                   {"soundName", c.soundName},
+                   {"presets", presets}}},
       {"library", library},
       {"chosen", QJsonArray::fromStringList(c.chosen)},
   };
@@ -89,6 +96,12 @@ AppConfig fromJson(const QJsonObject& o) {
 
   const QJsonObject camera = o.value("camera").toObject();
   c.cameraNdiName = camera.value("ndiName").toString();
+  c.localCameraId = camera.value("localId").toString();
+  c.localCameraName = camera.value("localName").toString();
+  c.localCamera = camera.value("type").toString() == QLatin1String("local") &&
+                  !(c.localCameraId.isEmpty() && c.localCameraName.isEmpty());
+  c.soundId = camera.value("soundId").toString();
+  c.soundName = camera.value("soundName").toString();
   for (const QJsonValue& v : camera.value("presets").toArray()) {
     const QJsonObject p = v.toObject();
     if (c.presets.size() >= AppConfig::kMaxPresets) break;

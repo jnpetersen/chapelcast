@@ -87,7 +87,7 @@ DarkWindow {
                 CameraPicker { Layout.fillWidth: true }
 
                 Heading { text: "Camera preset buttons" }
-                Small { text: "The name on the button, and the preset number stored in the camera. Up to 9." }
+                Small { text: "For NDI cameras that can move. The name on the button, and the preset number stored in the camera. Up to 9." }
                 Repeater {
                     model: presets
                     delegate: RowLayout {

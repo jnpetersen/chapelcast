@@ -25,8 +25,8 @@ const char* sourceName(LiveSource s) {
 }
 }  // namespace
 
-OutputEngine::OutputEngine(NdiReceiver* receiver, SacramentSource* sacrament, QObject* parent)
-    : QObject(parent), receiver_(receiver), sacrament_(sacrament) {
+OutputEngine::OutputEngine(SacramentSource* sacrament, QObject* parent)
+    : QObject(parent), sacrament_(sacrament) {
   const size_t bytes = static_cast<size_t>(kOutputWidth) * kOutputHeight * 3;
   cameraBgr_.assign(bytes, 0);
   from_.assign(bytes, 0);
@@ -84,10 +84,12 @@ void OutputEngine::stop() {
 }
 
 bool OutputEngine::updateCamera() {
-  if (receiver_->latestFrame(cameraFrame_))
+  CameraFeed* camera = camera_;
+  if (!camera) return false;
+  if (camera->latestFrame(cameraFrame_))
     bgraToBgr24Fit(cameraFrame_.data.data(), cameraFrame_.width, cameraFrame_.height, cameraFrame_.stride,
                    cameraBgr_.data(), kOutputWidth, kOutputHeight);
-  return receiver_->msSinceLastVideo() < kCameraLostMs;
+  return camera->msSinceLastVideo() < kCameraLostMs;
 }
 
 void OutputEngine::renderSource(LiveSource source, std::vector<uint8_t>& out) {
@@ -120,7 +122,8 @@ void OutputEngine::run() {
   int tick = 0;
 
   while (running_) {
-    const bool cameraFresh = receiver_->msSinceLastVideo() < kCameraLostMs;
+    const CameraFeed* camera = camera_;
+    const bool cameraFresh = camera && camera->msSinceLastVideo() < kCameraLostMs;
     const LiveSource want = requested() == LiveSource::Sacrament
                                 ? LiveSource::Sacrament
                                 : (cameraFresh ? LiveSource::Camera : LiveSource::StandBy);

@@ -1,12 +1,9 @@
 #include "AudioOutput.h"
 
+#include "AudioDevices.h"
+
 #include <QAudioSink>
 #include <QLoggingCategory>
-#include <QMediaDevices>
-
-#if defined(_WIN32)
-#include <QtMultimedia/private/qplatformaudiodevices_p.h>
-#endif
 
 #include <algorithm>
 #include <cstring>
@@ -18,18 +15,8 @@ bool isCable(const QAudioDevice& dev) {
   return dev.description().contains(QStringLiteral("CABLE Input"), Qt::CaseInsensitive);
 }
 
-// QMediaDevices keeps a cached list. When a device is installed, Windows announces it before it can
-// be listed, so Qt caches a list without it and never looks again. Read a fresh list instead.
-QList<QAudioDevice> currentOutputs() {
-#if defined(_WIN32)
-  return QPlatformAudioDevices::create()->audioOutputs();
-#else
-  return QMediaDevices::audioOutputs();
-#endif
-}
-
 QAudioDevice findVbCable() {
-  for (const QAudioDevice& dev : currentOutputs()) {
+  for (const QAudioDevice& dev : currentAudioOutputs()) {
     if (isCable(dev)) return dev;
   }
   return {};

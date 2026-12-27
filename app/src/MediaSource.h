@@ -1,11 +1,11 @@
 #pragma once
 // Plays a media file (the sacrament video) and exposes its frames and audio the
-// same way NdiReceiver does, so the output engine and mixer can crossfade between them.
+// same way a camera does, so the output engine and mixer can crossfade between them.
 //
 // Video frames arrive through a QVideoSink; audio through QAudioBufferOutput (Qt 6.8+), converted to
 // 48 kHz stereo float into an AudioRing. Nothing is played on the computer's speakers.
 
-#include "NdiReceiver.h"  // VideoFrame
+#include "CameraFeed.h"
 
 #include <chapelcast/Audio.h>
 
@@ -39,7 +39,7 @@ class MediaSource : public QObject {
   void pause();
   void rewind();  // pause on the first picture, ready for the next time
 
-  // Same contract as NdiReceiver::latestFrame.
+  // Same contract as CameraFeed::latestFrame.
   bool latestFrame(VideoFrame& out) const;
   bool hasVideo() const { return hasVideo_; }
   QString status() const { return status_; }
@@ -59,7 +59,7 @@ class MediaSource : public QObject {
   QString status_;
   mutable std::mutex frameMutex_;
   VideoFrame frame_;
+  VideoFrame incoming_;
   std::atomic<bool> hasVideo_{false};
   std::vector<float> converted_;
-  std::vector<float> floatScratch_;
 };

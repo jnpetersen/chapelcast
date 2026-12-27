@@ -1,10 +1,9 @@
 #include "MediaSource.h"
 
-#include <chapelcast/Mixer.h>
+#include "QtMedia.h"
 
 #include <QAudioBuffer>
 #include <QFileInfo>
-#include <QImage>
 #include <QLoggingCategory>
 #include <QMediaPlayer>
 #include <QVideoFrame>
@@ -15,8 +14,6 @@
 #include <QAudioBufferOutput>
 #define CHAPELCAST_HAS_AUDIO_BUFFER_OUTPUT 1
 #endif
-
-#include <cstring>
 
 Q_LOGGING_CATEGORY(lcMedia, "chapelcast.media")
 
@@ -108,40 +105,17 @@ void MediaSource::rewind() {
 }
 
 void MediaSource::onVideoFrame(const QVideoFrame& frame) {
-  if (!frame.isValid()) return;
-  // RGB32 in memory is B,G,R,0xFF on little-endian Windows/x86, i.e. exactly BGRX.
-  QImage img = frame.toImage().convertToFormat(QImage::Format_RGB32);
-  if (img.isNull()) return;
+  if (!toBgrx(frame, incoming_)) return;
   std::lock_guard<std::mutex> lock(frameMutex_);
-  frame_.width = img.width();
-  frame_.height = img.height();
-  frame_.stride = static_cast<int>(img.bytesPerLine());
-  const size_t bytes = static_cast<size_t>(img.bytesPerLine()) * img.height();
-  frame_.data.resize(bytes);
-  std::memcpy(frame_.data.data(), img.constBits(), bytes);
-  ++frame_.seq;
+  incoming_.seq = frame_.seq + 1;
+  std::swap(frame_, incoming_);
   hasVideo_ = true;
 }
 
 void MediaSource::onAudioBuffer(const QAudioBuffer& buffer) {
-  if (!audio_ || !buffer.isValid()) return;
-  const QAudioFormat fmt = buffer.format();
-  const int channels = fmt.channelCount();
-  const int frames = static_cast<int>(buffer.frameCount());
-  if (channels <= 0 || frames <= 0) return;
-
-  const float* samples = nullptr;
-  if (fmt.sampleFormat() == QAudioFormat::Float) {
-    samples = buffer.constData<float>();
-  } else {
-    // Defensive: convert other sample formats to float.
-    floatScratch_.resize(static_cast<size_t>(frames) * channels);
-    for (int i = 0; i < frames * channels; ++i)
-      floatScratch_[i] = fmt.normalizedSampleValue(buffer.constData<char>() + i * fmt.bytesPerSample());
-    samples = floatScratch_.data();
-  }
+  if (!audio_) return;
   converted_.clear();
-  chapelcast::interleavedToStereo48k(samples, channels, frames, fmt.sampleRate(), converted_);
+  appendStereo48k(buffer, converted_);
   audio_->write(converted_.data(), converted_.size() / chapelcast::kChannels);
 }
 

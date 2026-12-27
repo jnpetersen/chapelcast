@@ -1,7 +1,7 @@
 # ChapelCast plan
 
 ChapelCast is a free, open-source, **standalone Windows app** for volunteers who run sacrament-meeting Zoom
-broadcasts. It feeds an NDI chapel camera into Zoom and switches to a sacrament screen at the press of one button.
+broadcasts. It feeds the chapel camera (NDI, USB, built-in or a capture card) into Zoom and switches to a sacrament screen at the press of one button.
 
 *ChapelCast is not an official product of The Church of Jesus Christ of Latter-day Saints.*
 
@@ -13,7 +13,7 @@ computer, in `Documents\ChapelCast`. The internet is used only when someone pres
 
 | Now | Later, if wanted |
 |---|---|
-| One NDI camera at a time (BirdDog P200, Clear Touch RL 500) | HDMI capture, split screen, two cameras |
+| One camera at a time: NDI (BirdDog P200, Clear Touch RL 500), USB, built-in, or HDMI through a capture card | Split screen, two cameras |
 | "ChapelCast Camera" webcam and sound for Zoom | NDI output to a BirdDog Play and stand monitors |
 | Sacrament screen: any pictures (slideshow) or a video, plus a screen builder | Overlays, ProPresenter-style cues |
 | Camera preset buttons | macOS |
@@ -49,6 +49,9 @@ computer, in `Documents\ChapelCast`. The internet is used only when someone pres
 - Picture and sound fade together (default 750 ms). Sacrament sound fades out over 2 s.
 - If VB-CABLE is missing there is no sound output at all. ChapelCast never plays through the laptop's speakers,
   because in the chapel that would echo.
+- A USB, built-in or capture-card camera follows the same rules, with its sound from a microphone or sound input the
+  user picks. If the camera and the sound input clearly belong together, ChapelCast picks it. It never picks the
+  laptop's own microphone by itself, because that could broadcast a private conversation.
 - Output is 1920×1080 at 30 fps.
 
 ## 4. Software ChapelCast can't include
@@ -82,6 +85,7 @@ organization and a budget, Microsoft's SysVAD sample (MIT/MS-PL) is the starting
 |---|---|
 | App | C++20, Qt 6 (QML). The program is composited on the CPU: two sources and a crossfade. |
 | NDI | NDI SDK headers, runtime loaded while running. Presets through `recv_ptz_recall_preset` (0–99). |
+| Local cameras | Qt Multimedia (Windows Media Foundation). Picks the mode closest to 1080p that runs at 24 fps or more. No preset control. |
 | Webcam | Our DirectShow filter, based on softcam (MIT), 64- and 32-bit |
 | Sound | Our mixer into VB-CABLE's "CABLE Input". Zoom uses "CABLE Output". |
 | Settings | `chapelcast-config.json` (version 2). Version 0.2 files are upgraded automatically. |

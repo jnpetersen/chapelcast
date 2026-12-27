@@ -4,9 +4,13 @@ qt_standard_project_setup()
 qt_add_executable(ChapelCast WIN32
   src/main.cpp
   src/AppController.cpp src/AppController.h
+  src/AudioDevices.cpp src/AudioDevices.h
   src/AudioOutput.cpp src/AudioOutput.h
+  src/CameraFeed.h
   src/Config.cpp src/Config.h
   src/DesignRenderer.cpp src/DesignRenderer.h
+  src/DeviceChoice.cpp src/DeviceChoice.h
+  src/LocalCamera.cpp src/LocalCamera.h
   src/MediaImport.cpp src/MediaImport.h
   src/MediaSource.cpp src/MediaSource.h
   src/NdiFinder.cpp src/NdiFinder.h
@@ -15,6 +19,7 @@ qt_add_executable(ChapelCast WIN32
   src/OutputEngine.cpp src/OutputEngine.h
   src/Prereqs.cpp src/Prereqs.h
   src/PreviewItem.cpp src/PreviewItem.h
+  src/QtMedia.cpp src/QtMedia.h
   src/SacramentSource.cpp src/SacramentSource.h
   src/VirtualCamera.cpp src/VirtualCamera.h
   src/WinInstall.cpp src/WinInstall.h)
@@ -41,7 +46,7 @@ target_compile_definitions(ChapelCast PRIVATE CHAPELCAST_VERSION="${PROJECT_VERS
 target_link_libraries(ChapelCast PRIVATE chapelcast_core Qt6::Quick Qt6::QuickControls2 Qt6::Multimedia Qt6::Network)
 if(WIN32)
   target_link_libraries(ChapelCast PRIVATE winmm advapi32 shell32 ole32 wintrust crypt32
-    Qt6::MultimediaPrivate)  # AudioOutput.cpp: fresh device list
+    Qt6::MultimediaPrivate)  # AudioDevices.cpp: fresh device list
   set_target_properties(ChapelCast PROPERTIES OUTPUT_NAME ChapelCast)
 endif()
 
@@ -54,6 +59,7 @@ if(CHAPELCAST_BUILD_TESTS)
     ${PROJECT_SOURCE_DIR}/tests/app_tests.cpp
     src/Config.cpp src/Config.h
     src/DesignRenderer.cpp src/DesignRenderer.h
+    src/DeviceChoice.cpp src/DeviceChoice.h
     src/MediaImport.cpp src/MediaImport.h)
   target_include_directories(app_tests PRIVATE src)
   target_link_libraries(app_tests PRIVATE chapelcast_core Qt6::Quick)
@@ -62,10 +68,25 @@ if(CHAPELCAST_BUILD_TESTS)
     set_tests_properties(app_tests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
   endif()
 
+  qt_add_executable(local_camera_tests
+    ${PROJECT_SOURCE_DIR}/tests/local_camera_tests.cpp
+    src/AudioDevices.cpp src/AudioDevices.h
+    src/DeviceChoice.cpp src/DeviceChoice.h
+    src/LocalCamera.cpp src/LocalCamera.h
+    src/QtMedia.cpp src/QtMedia.h)
+  target_include_directories(local_camera_tests PRIVATE src)
+  target_link_libraries(local_camera_tests PRIVATE chapelcast_core Qt6::Quick Qt6::Multimedia)
+  if(WIN32)
+    target_link_libraries(local_camera_tests PRIVATE Qt6::MultimediaPrivate)
+  endif()
+  add_test(NAME local_camera_tests COMMAND local_camera_tests)
+  set_tests_properties(local_camera_tests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 60)
+
   if(Qt6_VERSION VERSION_GREATER_EQUAL 6.8)  # older Qt can't hand us the video's sound
     qt_add_executable(media_tests
       ${PROJECT_SOURCE_DIR}/tests/media_tests.cpp
-      src/MediaSource.cpp src/MediaSource.h)
+      src/MediaSource.cpp src/MediaSource.h
+      src/QtMedia.cpp src/QtMedia.h)
     target_include_directories(media_tests PRIVATE src)
     target_include_directories(media_tests SYSTEM PRIVATE ${PROJECT_SOURCE_DIR}/third_party/ndi/include)
     target_link_libraries(media_tests PRIVATE chapelcast_core Qt6::Quick Qt6::Multimedia)

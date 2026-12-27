@@ -111,6 +111,13 @@ jobs:
           Start-Service Audiosrv -ErrorAction Continue
           packaging/windows/test-prereq.ps1 vbcable
 
+      # Plays a tone into VB-CABLE and records it the way a USB microphone is recorded.
+      - name: Try a local microphone
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          build-x64/app/local_camera_tests.exe "CABLE Input" "CABLE Output"
+
       - name: Start the installed app
         shell: pwsh
         run: |

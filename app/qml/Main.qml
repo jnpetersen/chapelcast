@@ -26,12 +26,18 @@ DarkWindow {
 
     // The most important problem, if any. Shown as a banner over the top bar so nothing below moves.
     readonly property var banner: {
-        if (!app.ndiOk)
-            return { level: "bad", setup: true, text: "ChapelCast can’t receive the camera yet. Click here to finish the setup." }
+        if (!app.cameraIsLocal && !app.ndiOk)
+            return { level: "bad", setup: true, text: "No camera yet. Click here to choose one, or to finish the setup." }
         if (app.requested === "camera" && app.onAir === "standby" && app.currentSource === "")
             return { level: "bad", setup: true, text: "No camera yet. Click here to choose the chapel camera." }
         if (app.requested === "camera" && app.onAir === "standby")
-            return { level: "bad", text: "Camera lost – Zoom is showing “We’ll be right back”. Check the camera’s power and network cable; it will come back by itself." }
+            return { level: "bad", text: "Camera lost – Zoom is showing “We’ll be right back”. " + (app.cameraIsLocal
+                       ? "Check the camera’s cable, and that Zoom isn’t using it directly; it will come back by itself."
+                       : "Check the camera’s power and network cable; it will come back by itself.") }
+        if (!app.soundOk)
+            return app.currentSound === ""
+                 ? { level: "warn", setup: true, text: "Zoom won’t hear the chapel: no microphone is connected for this camera. Click here to choose one." }
+                 : { level: "warn", setup: true, text: "No sound is coming from the microphone. Click here to check it." }
         if (!app.vcamOk)
             return { level: "bad", setup: true, text: "Zoom can’t see ChapelCast yet. Click here to finish the setup." }
         if (!app.vbCableOk)
@@ -182,14 +188,14 @@ DarkWindow {
             Label {
                 text: "Camera presets"
                 color: win.muted; font.pixelSize: 13; font.bold: true
-                visible: app.presets.length > 0
+                visible: app.presets.length > 0 && !app.cameraIsLocal
             }
             GridLayout {
                 Layout.fillWidth: true
                 columns: 5
                 columnSpacing: 10
                 rowSpacing: 10
-                visible: app.presets.length > 0
+                visible: app.presets.length > 0 && !app.cameraIsLocal
                 Repeater {
                     model: app.presets
                     delegate: BigButton {
@@ -295,7 +301,7 @@ DarkWindow {
                     }
                 }
                 Label {
-                    text: "Use the presets to set the shot, then press Camera."
+                    text: app.cameraIsLocal ? "Check the shot, then press Camera." : "Use the presets to set the shot, then press Camera."
                     color: win.muted; font.pixelSize: 12
                     wrapMode: Text.Wrap
                     Layout.fillWidth: true

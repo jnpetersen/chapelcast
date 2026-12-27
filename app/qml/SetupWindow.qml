@@ -41,7 +41,7 @@ DarkWindow {
             RowLayout {
                 Layout.fillWidth: true
                 Label {
-                    text: sw.setup.allOk ? "Everything is installed." :
+                    text: sw.setup.allOk ? "Everything you need is installed." :
                           "ChapelCast needs these. It can install them for you, straight from the people who make them."
                     color: sw.setup.allOk ? sw.ok : sw.muted; font.pixelSize: 13; wrapMode: Text.Wrap; Layout.fillWidth: true
                 }
@@ -65,7 +65,7 @@ DarkWindow {
                         spacing: 10
                         Label {
                             text: box.it.ok ? "\u2713" : box.it.state === "failed" ? "!" : "\u25CB"
-                            color: box.it.ok ? sw.ok : box.it.state === "failed" ? sw.bad : sw.warn
+                            color: box.it.ok ? sw.ok : box.it.state === "failed" ? sw.bad : box.it.needed ? sw.warn : sw.muted
                             font.pixelSize: 20; font.bold: true
                             Layout.preferredWidth: 20; horizontalAlignment: Text.AlignHCenter
                             Layout.alignment: Qt.AlignTop; Layout.topMargin: 4

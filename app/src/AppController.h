@@ -3,6 +3,7 @@
 
 #include "AudioOutput.h"
 #include "Config.h"
+#include "LocalCamera.h"
 #include "NdiFinder.h"
 #include "NdiReceiver.h"
 #include "OutputEngine.h"
@@ -58,8 +59,16 @@ class AppController : public QObject {
   Q_PROPERTY(bool importing READ importing NOTIFY importingChanged)
 
   // Camera / status
-  Q_PROPERTY(QStringList sources READ sources NOTIFY sourcesChanged)
-  Q_PROPERTY(QString currentSource READ currentSource NOTIFY currentSourceChanged)
+  // [{key, name, local}]: NDI cameras on the network and cameras connected to this computer
+  Q_PROPERTY(QVariantList cameras READ cameras NOTIFY sourcesChanged)
+  Q_PROPERTY(QString currentCamera READ currentCamera NOTIFY currentSourceChanged)  // a key, or ""
+  Q_PROPERTY(QString currentSource READ currentSource NOTIFY currentSourceChanged)  // its name, or ""
+  Q_PROPERTY(bool cameraIsLocal READ cameraIsLocal NOTIFY currentSourceChanged)
+  // Sound for local cameras (NDI cameras bring their own): [{key, name}], first "No sound"
+  Q_PROPERTY(QVariantList sounds READ sounds NOTIFY sourcesChanged)
+  Q_PROPERTY(QString currentSound READ currentSound NOTIFY currentSourceChanged)  // "" = not chosen yet
+  Q_PROPERTY(QString soundStatus READ soundStatus NOTIFY statusChanged)
+  Q_PROPERTY(bool soundOk READ soundOk NOTIFY statusChanged)
   Q_PROPERTY(bool cameraReceiving READ cameraReceiving NOTIFY statusChanged)
   Q_PROPERTY(bool ptzSupported READ ptzSupported NOTIFY statusChanged)
   Q_PROPERTY(QString ndiStatus READ ndiStatus NOTIFY statusChanged)
@@ -106,9 +115,18 @@ class AppController : public QObject {
   QStringList chosen() const { return config_.chosen; }
   bool importing() const { return import_ != nullptr; }
 
-  QStringList sources() const { return sources_; }
-  QString currentSource() const { return receiver_.sourceName(); }
-  bool cameraReceiving() const { return receiver_.msSinceLastVideo() < OutputEngine::kCameraLostMs; }
+  QVariantList cameras() const;
+  QString currentCamera() const;
+  QString currentSource() const { return local_->running() ? local_->cameraName() : receiver_.sourceName(); }
+  bool cameraIsLocal() const { return config_.localCamera; }
+  QVariantList sounds() const;
+  QString currentSound() const;
+  QString soundStatus() const;
+  bool soundOk() const;
+  bool cameraReceiving() const {
+    const CameraFeed& feed = local_->running() ? static_cast<const CameraFeed&>(*local_) : receiver_;
+    return feed.msSinceLastVideo() < OutputEngine::kCameraLostMs;
+  }
   bool ptzSupported() const { return receiver_.ptzSupported(); }
   QString ndiStatus() const;
   bool ndiOk() const { return setup_.isOk(QStringLiteral("ndi")); }
@@ -149,7 +167,8 @@ class AppController : public QObject {
   Q_INVOKABLE bool saveSettings(const QVariantMap& values);
   Q_INVOKABLE void resetBrokenSettings();  // keeps the unreadable file as a backup
 
-  Q_INVOKABLE void connectSource(const QString& name);
+  Q_INVOKABLE void chooseCamera(const QString& key);
+  Q_INVOKABLE void chooseSound(const QString& key);
   Q_INVOKABLE void reloadConfig();
   Q_INVOKABLE void openMediaFolder();
   Q_INVOKABLE void openLogFolder();
@@ -175,7 +194,11 @@ class AppController : public QObject {
   static QString mediaState();
   void onLiveSourceChanged(int source);
   void onInstalled(const QString& id);
-  QString wantedCamera() const;
+  QString wantedNdiCamera() const;
+  void connectWanted();  // makes the running camera match the settings
+  void connectNdi(const QString& name);
+  void connectLocal();
+  void refreshLocalDevices();
 
   AppConfig config_;
   QString configError_;
@@ -188,6 +211,7 @@ class AppController : public QObject {
   std::shared_ptr<chapelcast::AudioRing> mediaRing_;
   std::shared_ptr<chapelcast::ProgramMixer> mixer_;
   NdiReceiver receiver_;
+  LocalCamera* local_;
   NdiFinder finder_;
   SacramentSource* sacrament_;
   OutputEngine* engine_;
@@ -195,7 +219,11 @@ class AppController : public QObject {
   Prereqs setup_;
   QTimer meterTimer_;
   QTimer statusTimer_;
-  QStringList sources_;
+  QStringList sources_;  // NDI cameras on the network
+  QList<LocalDevice> localCameras_;
+  QList<LocalDevice> microphones_;
+  bool started_ = false;
+  int ticks_ = 0;
   chapelcast::LiveSource onAir_ = chapelcast::LiveSource::StandBy;
   bool muted_ = false;
   double audioLevel_ = 0.0;

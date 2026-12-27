@@ -1,6 +1,7 @@
 // Tests for the app logic that needs Qt but no window. Same tiny style as core_tests.cpp.
 #include "Config.h"
 #include "DesignRenderer.h"
+#include "DeviceChoice.h"
 #include "MediaImport.h"
 
 #include <QDir>
@@ -110,6 +111,44 @@ static void testImport() {
   CHECK(QDir(to.path()).entryList(QDir::Files).size() == 3);
 }
 
+static void testDevices() {
+  using namespace DeviceChoice;
+  // 1080p at a usable speed wins, even if it's compressed; a slow 1080p or a 4K mode doesn't.
+  CHECK(bestMode({{640, 480, 30}, {1920, 1080, 5}, {1280, 720, 10}, {1920, 1080, 30, true}, {3840, 2160, 30}}) == 3);
+  CHECK(bestMode({{1920, 1080, 60}, {1920, 1080, 30, true}, {1920, 1080, 30}}) == 2);
+  CHECK(bestMode({{640, 480, 30}, {1280, 720, 30}, {960, 720, 30}}) == 1);
+  CHECK(bestMode({{3840, 2160, 30}, {640, 480, 30}}) == 0);
+  CHECK(bestMode({{1280, 720, 10}, {640, 480, 15}}) == 0);
+  CHECK(bestMode({}) == -1);
+
+  // Another USB port gives another id: found by name, unless two devices share it.
+  const QList<LocalDevice> cams{{"a", "Logitech BRIO"}, {"b", "USB Video"}, {"c", "USB Video"}};
+  CHECK(find(cams, "b", "USB Video") == 1 && find(cams, "x", "Logitech BRIO") == 0);
+  CHECK(find(cams, "x", "USB Video") == -1 && find(cams, "", "") == -1);
+
+  // A device's own sound is found; anything uncertain is left to the person.
+  const QList<LocalDevice> mics{{"1", "Microphone Array (Realtek(R) Audio)"}, {"2", "Microphone (Logitech BRIO)"},
+                                {"3", "Digital Audio Interface (Cam Link 4K)"}, {"4", "Line In (USB Audio Device)"}};
+  CHECK(soundFor("Logitech BRIO", mics) == 1);
+  CHECK(soundFor("Cam Link 4K", mics) == 2);
+  CHECK(soundFor("Integrated Camera", mics) == -1);
+  CHECK(soundFor("USB Video", mics) == -1);
+  CHECK(soundFor("Logitech BRIO", {{"1", "Microphone (Logitech BRIO)"}, {"2", "Microphone (2- Logitech BRIO)"}}) == -1);
+  CHECK(isOurOwn("ChapelCast Camera") && isOurOwn("CABLE Output (VB-Audio Virtual Cable)") && !isOurOwn("Logitech BRIO"));
+
+  AppConfig c;
+  c.localCamera = true;
+  c.localCameraId = "id";
+  c.localCameraName = "Logitech BRIO";
+  c.soundId = "2";
+  c.soundName = "Microphone (Logitech BRIO)";
+  c.cameraNdiName = "CAM";
+  const AppConfig back = AppConfig::parse(c.toBytes());
+  CHECK(back.localCamera && back.localCameraId == "id" && back.localCameraName == c.localCameraName);
+  CHECK(back.soundId == "2" && back.soundName == c.soundName && back.cameraNdiName == "CAM");
+  CHECK(!AppConfig::parse(R"({"version":2,"camera":{"ndiName":"CAM"}})").localCamera);  // 0.3.0 file
+}
+
 static int brightness(const QImage& i, int x, int y) { return qGray(i.pixel(x, y)); }
 
 static void testDesign() {
@@ -172,6 +211,7 @@ int main(int argc, char** argv) {
   testVersion1File();
   testLibraryRules();
   testImport();
+  testDevices();
   testDesign();
   if (g_failures) {
     std::printf("%d check(s) failed\n", g_failures);

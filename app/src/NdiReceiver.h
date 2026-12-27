@@ -5,30 +5,23 @@
 // Audio: converted to 48 kHz stereo float and pushed into an AudioRing for the sound device.
 // PTZ: preset recall goes over the same NDI connection.
 
+#include "CameraFeed.h"
+
 #include <chapelcast/Audio.h>
 
 #include <QString>
 
 #include <atomic>
-#include <chrono>
 #include <cstdint>
 #include <memory>
 #include <mutex>
 #include <thread>
 #include <vector>
 
-struct VideoFrame {
-  int width = 0;
-  int height = 0;
-  int stride = 0;
-  std::vector<uint8_t> data;  // BGRX/BGRA, top-down
-  uint64_t seq = 0;           // increases with every new frame
-};
-
-class NdiReceiver {
+class NdiReceiver : public CameraFeed {
  public:
   explicit NdiReceiver(std::shared_ptr<chapelcast::AudioRing> audio);
-  ~NdiReceiver();
+  ~NdiReceiver() override;
 
   // Connects to `sourceName` (replacing any current connection). Returns false if NDI is missing.
   bool start(const QString& sourceName);
@@ -36,10 +29,8 @@ class NdiReceiver {
 
   QString sourceName() const;
 
-  // Copies the newest frame into `out` if it is newer than `out.seq`. Returns true if copied.
-  bool latestFrame(VideoFrame& out) const;
-  // Milliseconds since the last video frame arrived (large if never).
-  int64_t msSinceLastVideo() const;
+  bool latestFrame(VideoFrame& out) const override;
+  int64_t msSinceLastVideo() const override;
   // True once the camera reports that it can be steered.
   bool ptzSupported() const { return ptzSupported_; }
   // Recalls a PTZ preset (0..99). Returns false if not connected or unsupported.

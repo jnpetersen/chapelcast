@@ -34,15 +34,15 @@ AppController::AppController(QObject* parent)
       mediaRing_(std::make_shared<AudioRing>(kSampleRate)),
       mixer_(std::make_shared<ProgramMixer>(cameraRing_, mediaRing_)),
       receiver_(cameraRing_),
+      local_(new LocalCamera(cameraRing_, this)),
       sacrament_(new SacramentSource(mediaRing_, this)),
-      engine_(new OutputEngine(&receiver_, sacrament_, this)),
+      engine_(new OutputEngine(sacrament_, this)),
       audio_(new AudioOutput(mixer_, this)) {
   connect(&finder_, &NdiFinder::sourcesChanged, this, [this](const QStringList& names) {
     sources_ = names;
     emit sourcesChanged();
     // Connect to the building's camera as soon as it shows up.
-    const QString want = wantedCamera();
-    if (receiver_.sourceName().isEmpty() && !want.isEmpty() && names.contains(want)) connectSource(want);
+    if (receiver_.sourceName().isEmpty()) connectWanted();
   }, Qt::QueuedConnection);
   connect(engine_, &OutputEngine::liveSourceChanged, this, &AppController::onLiveSourceChanged,
           Qt::QueuedConnection);
@@ -57,7 +57,11 @@ AppController::AppController(QObject* parent)
     emit audioLevelChanged();
   });
   statusTimer_.setInterval(1000);
-  connect(&statusTimer_, &QTimer::timeout, this, &AppController::statusChanged);
+  connect(&statusTimer_, &QTimer::timeout, this, [this] {
+    local_->poll();
+    if (++ticks_ % 3 == 0) refreshLocalDevices();
+    emit statusChanged();
+  });
 
   // Reload when the settings file or the media folder changes (someone drops in a new picture).
   reloadDebounce_.setSingleShot(true);
@@ -80,12 +84,17 @@ AppController::~AppController() {
   engine_->stop();
   audio_->stop();
   receiver_.stop();
+  local_->stop();
 }
 
 void AppController::start() {
   qCInfo(lcApp) << "ChapelCast" << version() << "starting";
+  engine_->setCamera(&receiver_);
   engine_->start();
   audio_->start();
+  started_ = true;
+  refreshLocalDevices();
+  connectWanted();
   setup_.recheck();  // starts the camera search if NDI is there, see onInstalled()
   meterTimer_.start();
   statusTimer_.start();
@@ -116,8 +125,7 @@ void AppController::applyConfig() {
   appliedMedia_ = mediaState();
 
   // The camera was changed? Switch to it.
-  const QString want = wantedCamera();
-  if (!want.isEmpty() && want != receiver_.sourceName() && sources_.contains(want)) connectSource(want);
+  connectWanted();
   emit configChanged();
 }
 
@@ -201,7 +209,7 @@ bool AppController::saveSettings(const QVariantMap& v) {
   return true;
 }
 
-QString AppController::wantedCamera() const {
+QString AppController::wantedNdiCamera() const {
   if (!config_.cameraNdiName.isEmpty()) return config_.cameraNdiName;
   return QSettings().value(QStringLiteral("camera/lastSource")).toString();
 }
@@ -446,8 +454,129 @@ bool AppController::recallPreset(int index) {
   return receiver_.recallPreset(n);
 }
 
-void AppController::connectSource(const QString& name) {
-  if (name.isEmpty()) return;
+// ---- choosing the camera ------------------------------------------------------------------------
+
+namespace {
+const QString kNdiKey = QStringLiteral("ndi:");
+const QString kLocalKey = QStringLiteral("local:");
+}  // namespace
+
+QVariantList AppController::cameras() const {
+  QVariantList list;
+  for (const QString& name : sources_)
+    list.append(QVariantMap{{"key", kNdiKey + name}, {"name", name + QStringLiteral(" (NDI)")}, {"local", false}});
+  for (const LocalDevice& d : localCameras_)
+    list.append(QVariantMap{{"key", kLocalKey + d.id}, {"name", d.name}, {"local", true}});
+  return list;
+}
+
+QString AppController::currentCamera() const {
+  if (local_->running()) {
+    // The id changes when the camera moves to another USB port, so look it up as it is now.
+    const int i = DeviceChoice::find(localCameras_, config_.localCameraId, config_.localCameraName);
+    return i < 0 ? QString() : kLocalKey + localCameras_[i].id;
+  }
+  const QString name = receiver_.sourceName();
+  return name.isEmpty() ? QString() : kNdiKey + name;
+}
+
+QVariantList AppController::sounds() const {
+  QVariantList list{QVariantMap{{"key", AppConfig::kNoSound}, {"name", "No sound"}}};
+  for (const LocalDevice& d : microphones_) list.append(QVariantMap{{"key", d.id}, {"name", d.name}});
+  return list;
+}
+
+QString AppController::currentSound() const {
+  if (config_.soundId == QLatin1String(AppConfig::kNoSound)) return config_.soundId;
+  const int i = DeviceChoice::find(microphones_, config_.soundId, config_.soundName);
+  return i < 0 ? QString() : microphones_[i].id;
+}
+
+QString AppController::soundStatus() const {
+  if (!config_.localCamera) return QStringLiteral("From the NDI camera");
+  if (config_.soundId.isEmpty()) return QStringLiteral("Not chosen yet, so Zoom hears nothing from the chapel");
+  if (config_.soundId == QLatin1String(AppConfig::kNoSound)) return QStringLiteral("Off: this camera is shown without sound");
+  if (local_->hearing()) return QStringLiteral("Sound is coming in from %1").arg(config_.soundName);
+  return QStringLiteral("Waiting for %1 \u2026 Is it plugged in, and may apps use the microphone (Windows Settings, Privacy)?").arg(config_.soundName);
+}
+
+bool AppController::soundOk() const {
+  return !config_.localCamera || config_.soundId == QLatin1String(AppConfig::kNoSound) || local_->hearing();
+}
+
+void AppController::refreshLocalDevices() {
+  const QList<LocalDevice> cams = LocalCamera::cameras();
+  const QList<LocalDevice> mics = LocalCamera::microphones();
+  if (cams == localCameras_ && mics == microphones_) return;
+  const bool camsChanged = cams != localCameras_;
+  localCameras_ = cams;
+  microphones_ = mics;
+  if (camsChanged) {
+    QStringList names;
+    for (const LocalDevice& d : cams) names << d.name;
+    qCInfo(lcApp) << "cameras on this computer:" << names;
+  }
+  emit sourcesChanged();
+  emit currentSourceChanged();
+}
+
+void AppController::chooseCamera(const QString& key) {
+  if (key.startsWith(kNdiKey)) {
+    config_.localCamera = false;
+    config_.cameraNdiName = key.mid(kNdiKey.size());
+    saveConfig();
+    connectWanted();
+    return;
+  }
+  if (!key.startsWith(kLocalKey)) return;
+  const QString id = key.mid(kLocalKey.size());
+  for (const LocalDevice& d : std::as_const(localCameras_)) {
+    if (d.id != id) continue;
+    if (d.name != config_.localCameraName || !config_.localCamera) {
+      // A different camera: use the sound that belongs to it, if that's certain. Otherwise ask.
+      const int mic = DeviceChoice::soundFor(d.name, microphones_);
+      config_.soundId = mic < 0 ? QString() : microphones_[mic].id;
+      config_.soundName = mic < 0 ? QString() : microphones_[mic].name;
+    }
+    config_.localCamera = true;
+    config_.localCameraId = d.id;
+    config_.localCameraName = d.name;
+    saveConfig();
+    connectLocal();
+    return;
+  }
+}
+
+void AppController::chooseSound(const QString& key) {
+  config_.soundId = key;
+  config_.soundName.clear();
+  for (const LocalDevice& d : std::as_const(microphones_))
+    if (d.id == key) config_.soundName = d.name;
+  saveConfig();
+  if (local_->running())
+    local_->setMicrophone(config_.soundName.isEmpty() ? LocalDevice{} : LocalDevice{config_.soundId, config_.soundName});
+  emit currentSourceChanged();
+  emit statusChanged();
+}
+
+void AppController::connectWanted() {
+  setup_.setNdiNeeded(!config_.localCamera);
+  if (!started_) return;
+  if (config_.localCamera) {
+    if (!local_->running() || local_->cameraName() != config_.localCameraName) connectLocal();
+    return;
+  }
+  if (local_->running()) {
+    local_->stop();
+    engine_->setCamera(&receiver_);
+    emit currentSourceChanged();
+    emit statusChanged();
+  }
+  const QString want = wantedNdiCamera();
+  if (!want.isEmpty() && want != receiver_.sourceName() && sources_.contains(want)) connectNdi(want);
+}
+
+void AppController::connectNdi(const QString& name) {
   if (receiver_.start(name)) {
     QSettings().setValue(QStringLiteral("camera/lastSource"), name);
     if (config_.cameraNdiName != name) {
@@ -455,6 +584,17 @@ void AppController::connectSource(const QString& name) {
       saveConfig();
     }
   }
+  emit currentSourceChanged();
+  emit statusChanged();
+}
+
+void AppController::connectLocal() {
+  receiver_.stop();  // first: only one camera may write to the sound buffer
+  setup_.setNdiNeeded(false);
+  qCInfo(lcApp) << "using" << config_.localCameraName << "with sound from" << (config_.soundName.isEmpty() ? QStringLiteral("nothing") : config_.soundName);
+  local_->start({config_.localCameraId, config_.localCameraName});
+  if (!config_.soundName.isEmpty()) local_->setMicrophone({config_.soundId, config_.soundName});
+  engine_->setCamera(local_);
   emit currentSourceChanged();
   emit statusChanged();
 }
@@ -487,14 +627,17 @@ QString AppController::ndiStatus() const {
 }
 
 QString AppController::cameraStatus() const {
-  const QString src = receiver_.sourceName();
-  if (src.isEmpty()) {
-    const QString want = wantedCamera();
-    return want.isEmpty() ? QStringLiteral("No camera chosen yet")
-                          : QStringLiteral("Looking for %1 …").arg(want);
-  }
   if (cameraReceiving()) return QStringLiteral("Camera connected");
-  return QStringLiteral("Waiting for %1 …").arg(src);
+  if (local_->running()) {
+    if (DeviceChoice::find(localCameras_, config_.localCameraId, config_.localCameraName) < 0)
+      return QStringLiteral("%1 isn\u2019t plugged in").arg(config_.localCameraName);
+    return QStringLiteral("Waiting for %1 \u2026 If this lasts, check that no other program is using it, and that Windows Settings, Privacy, Camera allows desktop apps.")
+        .arg(config_.localCameraName);
+  }
+  const QString src = receiver_.sourceName();
+  if (!src.isEmpty()) return QStringLiteral("Waiting for %1 \u2026").arg(src);
+  const QString want = wantedNdiCamera();
+  return want.isEmpty() ? QStringLiteral("No camera chosen yet") : QStringLiteral("Looking for %1 \u2026").arg(want);
 }
 
 QString AppController::logFolder() const {

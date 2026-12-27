@@ -37,6 +37,8 @@ class Prereqs : public QObject {
   QVariantList items() const;
   bool allOk() const;
   bool busy() const { return busy_ != None; }
+  // False while a USB or built-in camera is in use.
+  void setNdiNeeded(bool needed);
   bool cableIsDefaultSpeaker() const { return cableIsDefault_; }
   bool isOk(const QString& id) const;
   QString message(const QString& id) const;
@@ -68,6 +70,7 @@ class Prereqs : public QObject {
 
   static Id idFrom(const QString& s);
   static bool detect(Id id);
+  bool needed(Id id) const { return id != Ndi || ndiNeeded_; }
   void set(Id id, const QString& state, const QString& message);
   void startDownload(Id id);
   void onDownloaded(Id id);
@@ -83,6 +86,7 @@ class Prereqs : public QObject {
   bool queueAll_ = false;
   bool unattended_ = false;
   bool cableIsDefault_ = false;
+  bool ndiNeeded_ = true;
   QNetworkAccessManager net_;
   QPointer<QNetworkReply> reply_;
   std::unique_ptr<QFile> file_;

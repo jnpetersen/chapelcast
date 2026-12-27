@@ -51,9 +51,10 @@ DarkWindow {
 
             Heading { text: "Status"; Layout.topMargin: 16 }
             Box {
-                StatusRow { label: "NDI"; value: app.ndiStatus; good: app.ndiStatus.startsWith("NDI runtime") }
+                StatusRow { visible: !app.cameraIsLocal; label: "NDI"; value: app.ndiStatus; good: app.ndiStatus.startsWith("NDI runtime") }
                 StatusRow { label: "Camera"; value: app.cameraStatus + (app.currentSource !== "" ? " (" + app.currentSource + ")" : ""); good: app.cameraReceiving }
-                StatusRow { label: "Camera control (PTZ)"; value: app.ptzSupported ? "The camera accepts presets" : "Not reported by the camera (presets are sent anyway)"; good: app.ptzSupported }
+                StatusRow { visible: app.cameraIsLocal; label: "Chapel sound"; value: app.soundStatus; good: app.soundOk }
+                StatusRow { visible: !app.cameraIsLocal; label: "Camera control (PTZ)"; value: app.ptzSupported ? "The camera accepts presets" : "Not reported by the camera (presets are sent anyway)"; good: app.ptzSupported }
                 StatusRow { label: "ChapelCast Camera"; value: app.vcamStatus; good: app.vcamOk }
                 StatusRow { label: "Zoom"; value: app.zoomConnected ? "An app is using ChapelCast Camera" : "No app is using ChapelCast Camera right now"; good: app.zoomConnected }
                 StatusRow { label: "Microphone"; value: app.audioStatus; good: app.vbCableOk }
