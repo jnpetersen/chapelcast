@@ -11,15 +11,17 @@
 #include <QString>
 
 #include <atomic>
+#include <functional>
 #include <memory>
 #include <vector>
 
 class QAudioSink;
 
-// Pull-mode device the sound card reads from. Never runs dry: the mixer fills gaps with silence.
+// Pull-mode device the sound card reads from. Never runs dry: `render` fills gaps with silence.
 class ProgramAudioDevice : public QIODevice {
  public:
-  ProgramAudioDevice(std::shared_ptr<chapelcast::ProgramMixer> mixer, QAudioFormat::SampleFormat format);
+  using Render = std::function<void(float* out, size_t frames)>;  // 48 kHz stereo
+  ProgramAudioDevice(Render render, QAudioFormat::SampleFormat format);
 
  protected:
   qint64 readData(char* data, qint64 maxlen) override;
@@ -28,10 +30,14 @@ class ProgramAudioDevice : public QIODevice {
   bool isSequential() const override { return true; }
 
  private:
-  std::shared_ptr<chapelcast::ProgramMixer> mixer_;
+  Render render_;
   QAudioFormat::SampleFormat format_;
   std::vector<float> scratch_;
 };
+
+// 48 kHz stereo in a sample format the device takes; invalid if it takes neither.
+QAudioFormat programFormat(const QAudioDevice& device);
+bool isVbCable(const QAudioDevice& device);
 
 class AudioOutput : public QObject {
   Q_OBJECT

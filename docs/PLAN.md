@@ -52,6 +52,8 @@ computer, in `Documents\ChapelCast`. The internet is used only when someone pres
 - A USB, built-in or capture-card camera follows the same rules, with its sound from a microphone or sound input the
   user picks. If the camera and the sound input clearly belong together, ChapelCast picks it. It never picks the
   laptop's own microphone by itself, because that could broadcast a private conversation.
+- **Listen on this computer** plays the chapel sound locally for someone in another room. It is off at every start, asks
+  for confirmation once per session, ignores Mute and what is on air, and never plays into VB-CABLE.
 - Output is 1920×1080 at 30 fps.
 
 ## 4. Software ChapelCast can't include

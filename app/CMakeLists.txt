@@ -11,6 +11,7 @@ qt_add_executable(ChapelCast WIN32
   src/DesignRenderer.cpp src/DesignRenderer.h
   src/DeviceChoice.cpp src/DeviceChoice.h
   src/LocalCamera.cpp src/LocalCamera.h
+  src/LocalListen.cpp src/LocalListen.h
   src/MediaImport.cpp src/MediaImport.h
   src/MediaSource.cpp src/MediaSource.h
   src/NdiFinder.cpp src/NdiFinder.h
@@ -34,6 +35,7 @@ qt_add_qml_module(ChapelCast
     qml/ActionButton.qml
     qml/CameraPicker.qml
     qml/DarkWindow.qml
+    qml/DevicePick.qml
     qml/ScreenBuilder.qml
     qml/SacramentPanel.qml
     qml/SettingsWindow.qml

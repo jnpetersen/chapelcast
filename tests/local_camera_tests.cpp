@@ -125,6 +125,7 @@ static void testSound(const QString& speaker, const QString& microphone) {
     }
   };
   listen(4000);  // let everything settle
+  std::printf("playing: state %d, error %d, %lld ms\n", int(sink.state()), int(sink.error()), static_cast<long long>(sink.processedUSecs() / 1000));
   CHECK(cam.hearing());
   listen(2000);
   float peak = 0;

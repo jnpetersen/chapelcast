@@ -11,6 +11,19 @@ constexpr size_t kTargetLatencyFrames = kSampleRate / 10;  // ...back down to 10
 int msToFrames(int ms) { return ms * kSampleRate / 1000; }
 }  // namespace
 
+MonitorFeed::MonitorFeed() : ring_(kSampleRate) {}
+
+void MonitorFeed::render(float* out, size_t frames) {
+  std::fill(out, out + frames * kChannels, 0.0f);
+  if (!on_) {
+    reset();
+    return;
+  }
+  ring_.trimTo(kMaxLatencyFrames, kTargetLatencyFrames);
+  if (!primed_ && ring_.available() < std::max(kTargetLatencyFrames, frames)) return;
+  primed_ = ring_.read(out, frames) == frames;
+}
+
 ProgramMixer::ProgramMixer(std::shared_ptr<AudioRing> camera, std::shared_ptr<AudioRing> media, FadeTimes times)
     : cameraRing_(std::move(camera)), mediaRing_(std::move(media)), times_(times) {}
 
@@ -24,6 +37,7 @@ void ProgramMixer::render(float* out, size_t frames) {
     cameraRing_->trimTo(kMaxLatencyFrames, kTargetLatencyFrames);
     cameraRing_->read(cameraBuf_.data(), frames);
   }
+  if (monitor_) monitor_->write(cameraBuf_.data(), frames);
   if (mediaRing_) {
     mediaRing_->trimTo(kMaxLatencyFrames, kTargetLatencyFrames);
     mediaRing_->read(mediaBuf_.data(), frames);

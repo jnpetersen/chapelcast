@@ -11,21 +11,29 @@
 Q_LOGGING_CATEGORY(lcAudio, "chapelcast.audio")
 
 namespace {
-bool isCable(const QAudioDevice& dev) {
-  return dev.description().contains(QStringLiteral("CABLE Input"), Qt::CaseInsensitive);
-}
-
 QAudioDevice findVbCable() {
   for (const QAudioDevice& dev : currentAudioOutputs()) {
-    if (isCable(dev)) return dev;
+    if (isVbCable(dev)) return dev;
   }
   return {};
 }
 }  // namespace
 
-ProgramAudioDevice::ProgramAudioDevice(std::shared_ptr<chapelcast::ProgramMixer> mixer,
-                                       QAudioFormat::SampleFormat format)
-    : mixer_(std::move(mixer)), format_(format) {}
+bool isVbCable(const QAudioDevice& dev) {
+  return dev.description().contains(QStringLiteral("CABLE Input"), Qt::CaseInsensitive);
+}
+
+QAudioFormat programFormat(const QAudioDevice& dev) {
+  QAudioFormat format;
+  format.setSampleRate(chapelcast::kSampleRate);
+  format.setChannelCount(chapelcast::kChannels);
+  format.setSampleFormat(QAudioFormat::Float);
+  if (!dev.isFormatSupported(format)) format.setSampleFormat(QAudioFormat::Int16);
+  return dev.isFormatSupported(format) ? format : QAudioFormat();
+}
+
+ProgramAudioDevice::ProgramAudioDevice(Render render, QAudioFormat::SampleFormat format)
+    : render_(std::move(render)), format_(format) {}
 
 qint64 ProgramAudioDevice::readData(char* data, qint64 maxlen) {
   const int bytesPerSample = format_ == QAudioFormat::Float ? 4 : 2;
@@ -33,10 +41,10 @@ qint64 ProgramAudioDevice::readData(char* data, qint64 maxlen) {
   if (frames == 0) return 0;
 
   if (format_ == QAudioFormat::Float) {
-    mixer_->render(reinterpret_cast<float*>(data), frames);
+    render_(reinterpret_cast<float*>(data), frames);
   } else {
     scratch_.resize(frames * chapelcast::kChannels);
-    mixer_->render(scratch_.data(), frames);
+    render_(scratch_.data(), frames);
     auto* out = reinterpret_cast<int16_t*>(data);
     for (size_t i = 0; i < scratch_.size(); ++i)
       out[i] = static_cast<int16_t>(std::clamp(scratch_[i], -1.0f, 1.0f) * 32767.0f);
@@ -66,12 +74,8 @@ void AudioOutput::start() {
     return;
   }
 
-  QAudioFormat format;
-  format.setSampleRate(chapelcast::kSampleRate);
-  format.setChannelCount(chapelcast::kChannels);
-  format.setSampleFormat(QAudioFormat::Float);
-  if (!dev.isFormatSupported(format)) format.setSampleFormat(QAudioFormat::Int16);
-  if (!dev.isFormatSupported(format)) {
+  const QAudioFormat format = programFormat(dev);
+  if (!format.isValid()) {
     const QAudioFormat pref = dev.preferredFormat();
     status_ = QStringLiteral("%1 does not accept 48 kHz stereo (it prefers %2 Hz). Set it to 48000 Hz in Windows Sound settings.")
                   .arg(dev.description())
@@ -80,7 +84,8 @@ void AudioOutput::start() {
     return;
   }
 
-  device_ = std::make_unique<ProgramAudioDevice>(mixer_, format.sampleFormat());
+  device_ = std::make_unique<ProgramAudioDevice>([mixer = mixer_](float* out, size_t frames) { mixer->render(out, frames); },
+                                                 format.sampleFormat());
   device_->open(QIODevice::ReadOnly);
 
   sink_ = new QAudioSink(dev, format, this);

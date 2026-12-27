@@ -51,6 +51,27 @@ DarkWindow {
         return null
     }
 
+    // Agreed to the listening warning. Not saved: it asks again after ChapelCast is restarted.
+    property bool listenConfirmed: false
+    Dialog {
+        id: listenDialog
+        anchors.centerIn: parent
+        width: 460   // not modal: Camera, Sacrament and Mute must always work
+        title: "Listen on this computer?"
+        Label {
+            width: parent.width
+            wrapMode: Text.Wrap
+            text: "The chapel sound will play from this computer’s speakers or headphones, including during the sacrament. What Zoom hears does not change.\n\nIn the chapel, use headphones. Speakers there would disturb the meeting, and the microphones would pick them up as an echo."
+        }
+        footer: RowLayout {
+            spacing: 8
+            Item { Layout.fillWidth: true }
+            ActionButton { text: "Cancel"; Layout.bottomMargin: 12; onClicked: listenDialog.reject() }
+            ActionButton { text: "I understand, listen"; primary: true; Layout.bottomMargin: 12; Layout.rightMargin: 12; onClicked: listenDialog.accept() }
+        }
+        onAccepted: { win.listenConfirmed = true; app.setListening(true) }
+    }
+
     function showStatus() { statusWindow.present() }
 
     component BigButton: Button {
@@ -267,6 +288,35 @@ DarkWindow {
                         }
                     }
                 }
+            }
+
+            // Chapel sound on this computer. Zoom's sound is a separate path and never changes.
+            Button {
+                id: listenButton
+                Layout.fillWidth: true
+                implicitHeight: 42
+                enabled: app.listening || app.vbCableOk
+                text: app.listening ? "Listening here – tap to stop" : "Listen on this computer"
+                onClicked: {
+                    if (app.listening) app.setListening(false)
+                    else if (win.listenConfirmed) app.setListening(true)
+                    else listenDialog.open()
+                }
+                contentItem: Label {
+                    text: listenButton.text; font.pixelSize: 14; font.bold: app.listening
+                    color: listenButton.enabled ? "white" : "#5C6670"
+                    horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                }
+                background: Rectangle {
+                    radius: 10
+                    color: app.listening ? "#1F4A8A" : listenButton.down ? "#26303A" : win.panel
+                    border.width: 1; border.color: app.listening ? "#7FB2FF" : win.border
+                }
+            }
+            Label {
+                visible: app.listenProblem !== ""
+                text: app.listenProblem
+                color: win.warn; font.pixelSize: 12; wrapMode: Text.Wrap; Layout.fillWidth: true
             }
 
             Item { Layout.fillHeight: true; Layout.minimumHeight: 4 }

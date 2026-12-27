@@ -8,24 +8,7 @@ ColumnLayout {
     id: cp
     spacing: 6
 
-    component Pick: ComboBox {
-        id: box
-        property string current        // key in use
-        property string placeholder
-        signal chosen(string key)
-        Layout.fillWidth: true
-        implicitHeight: 36
-        textRole: "name"
-        valueRole: "key"
-        displayText: currentIndex >= 0 ? currentText : placeholder
-        function follow() { currentIndex = indexOfValue(current) }
-        onCurrentChanged: follow()
-        onModelChanged: follow()
-        Component.onCompleted: follow()
-        onActivated: if (currentValue !== current) chosen(currentValue)
-    }
-
-    Pick {
+    DevicePick {
         Accessible.name: "Camera"
         model: app.cameras
         current: app.currentCamera
@@ -46,7 +29,7 @@ ColumnLayout {
         spacing: 6
         Layout.fillWidth: true
         Label { text: "Chapel sound comes from"; font.pixelSize: 13; Layout.topMargin: 4 }
-        Pick {
+        DevicePick {
             Accessible.name: "Chapel sound"
             model: app.sounds
             current: app.currentSound

@@ -223,6 +223,51 @@ static void testMixer() {
   CHECK(runMixer(m, *cam, *media, 0.5f, 0.25f, 3000) == 0.0f);
 }
 
+static void testMonitor() {
+  auto cam = std::make_shared<AudioRing>(kSampleRate);
+  auto media = std::make_shared<AudioRing>(kSampleRate);
+  auto monitor = std::make_shared<MonitorFeed>();
+  ProgramMixer m(cam, media);
+  m.setMonitor(monitor);
+  const size_t block = 480;
+  std::vector<float> in(block * 2, 0.5f), zoom(block * 2), here(block * 2);
+  float zoomPeak = 0, herePeak = 0;
+  int hereSilent = 0;
+  const auto run = [&](int blocks) {
+    zoomPeak = herePeak = 0;
+    hereSilent = 0;
+    for (int i = 0; i < blocks; ++i) {
+      cam->write(in.data(), block);
+      m.render(zoom.data(), block);
+      monitor->render(here.data(), block);
+      zoomPeak = std::max(zoomPeak, peakLevel(zoom.data(), block));
+      const float p = peakLevel(here.data(), block);
+      herePeak = std::max(herePeak, p);
+      hereSilent += p == 0.0f;
+    }
+  };
+  m.setLive(LiveSource::Camera);
+  run(200);
+  CHECK(herePeak == 0.0f && zoomPeak > 0.4f);  // off by default; Zoom unaffected
+  monitor->setOn(true);
+  run(200);
+  CHECK_NEAR(herePeak, 0.5f, 1e-6f);
+  CHECK(hereSilent < 15 && zoomPeak > 0.4f);  // starts after ~100 ms, then no gaps
+  m.setMuted(true);
+  run(100);
+  run(100);
+  CHECK(herePeak > 0.4f && zoomPeak == 0.0f);  // Mute is for Zoom only
+  m.setMuted(false);
+  m.setLive(LiveSource::Sacrament);
+  run(100);
+  run(100);
+  CHECK(herePeak > 0.4f && zoomPeak == 0.0f);  // the prayer is heard here, never on Zoom
+  monitor->setOn(false);
+  m.setLive(LiveSource::Camera);
+  run(200);
+  CHECK(herePeak == 0.0f && zoomPeak > 0.4f);
+}
+
 static void testInterleavedToStereo() {
   std::vector<float> out;
   float mono[3] = {0.1f, 0.2f, 0.3f};
@@ -286,6 +331,7 @@ int main() {
   testBlend();
   testPresets();
   testMixer();
+  testMonitor();
   testInterleavedToStereo();
   testFitRect();
   testBgraSameSize();

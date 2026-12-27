@@ -86,6 +86,16 @@ DarkWindow {
                 Heading { text: "Chapel camera" }
                 CameraPicker { Layout.fillWidth: true }
 
+                Heading { text: "Listening on this computer" }
+                Small { text: "Where the Listen button plays the chapel sound. It never changes what Zoom hears." }
+                DevicePick {
+                    Accessible.name: "Listen on"
+                    model: app.speakers
+                    current: app.currentSpeaker
+                    placeholder: "The chosen device isn’t connected"
+                    onChosen: function (key) { app.chooseSpeaker(key) }
+                }
+
                 Heading { text: "Camera preset buttons" }
                 Small { text: "For NDI cameras that can move. The name on the button, and the preset number stored in the camera. Up to 9." }
                 Repeater {

@@ -4,6 +4,7 @@
 #include "AudioOutput.h"
 #include "Config.h"
 #include "LocalCamera.h"
+#include "LocalListen.h"
 #include "NdiFinder.h"
 #include "NdiReceiver.h"
 #include "OutputEngine.h"
@@ -49,6 +50,12 @@ class AppController : public QObject {
   Q_PROPERTY(QString requested READ requested NOTIFY liveChanged)  // "camera" | "sacrament"
   Q_PROPERTY(bool muted READ muted WRITE setMuted NOTIFY mutedChanged)
   Q_PROPERTY(double audioLevel READ audioLevel NOTIFY audioLevelChanged)
+
+  // Chapel sound on this computer's own speakers; never changes what Zoom hears. Off at every start.
+  Q_PROPERTY(bool listening READ listening NOTIFY listenChanged)
+  Q_PROPERTY(QString listenProblem READ listenProblem NOTIFY listenChanged)
+  Q_PROPERTY(QVariantList speakers READ speakers NOTIFY sourcesChanged)  // [{key, name}], first the default
+  Q_PROPERTY(QString currentSpeaker READ currentSpeaker NOTIFY listenChanged)
 
   // Sacrament screen
   Q_PROPERTY(QString sacramentSummary READ sacramentSummary NOTIFY sacramentChanged)
@@ -109,6 +116,11 @@ class AppController : public QObject {
   void setMuted(bool muted);
   double audioLevel() const { return audioLevel_; }
 
+  bool listening() const { return listen_->on(); }
+  QString listenProblem() const { return listen_->problem(); }
+  QVariantList speakers() const;
+  QString currentSpeaker() const;
+
   QString sacramentSummary() const { return sacrament_->summary(); }
   QString sacramentWarning() const { return sacrament_->warning(); }
   QVariantList library() const;
@@ -144,6 +156,8 @@ class AppController : public QObject {
   Q_INVOKABLE void goCamera();
   Q_INVOKABLE void goSacrament();
   Q_INVOKABLE void toggleMute() { setMuted(!muted_); }
+  Q_INVOKABLE void setListening(bool on) { listen_->setOn(on); }
+  Q_INVOKABLE void chooseSpeaker(const QString& key);
   Q_INVOKABLE bool recallPreset(int index);  // index into presets
   Q_INVOKABLE int presetSendNumber(int index) const;
 
@@ -184,6 +198,7 @@ class AppController : public QObject {
   void mutedChanged();
   void statusChanged();
   void audioLevelChanged();
+  void listenChanged();
   void sacramentChanged();
   void importingChanged();
   void filesAdded(const QStringList& ids, const QString& problems);
@@ -216,12 +231,14 @@ class AppController : public QObject {
   SacramentSource* sacrament_;
   OutputEngine* engine_;
   AudioOutput* audio_;
+  LocalListen* listen_;
   Prereqs setup_;
   QTimer meterTimer_;
   QTimer statusTimer_;
   QStringList sources_;  // NDI cameras on the network
   QList<LocalDevice> localCameras_;
   QList<LocalDevice> microphones_;
+  QList<LocalDevice> speakers_;
   bool started_ = false;
   int ticks_ = 0;
   chapelcast::LiveSource onAir_ = chapelcast::LiveSource::StandBy;

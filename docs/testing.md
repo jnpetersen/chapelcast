@@ -54,6 +54,16 @@ If you used a test build with `install.bat`, run its `uninstall.bat` as administ
 - **A capture card isn't listed:** ChapelCast lists the devices that Windows' own Camera app can use. Most USB capture
   cards work that way; some older or professional cards don't.
 
+### Listening from another room
+
+| # | Do | Expect |
+|---|---|---|
+| 1 | Open ChapelCast | **Listen on this computer** is off, every time. |
+| 2 | Press it | A warning. Nothing plays until you agree. It asks once each time ChapelCast is started. |
+| 3 | Press **Mute**, then **Sacrament** | You still hear the chapel. Zoom doesn't. |
+| 4 | Stop listening while on **Camera** | Zoom still hears the chapel. |
+| 5 | Unplug the headphones you chose in **Settings** | Listening stops. It doesn't move to the speakers. |
+
 ## If something is wrong
 
 - **Zoom doesn't list ChapelCast Camera:** Setup → ChapelCast Camera → Install for me, then restart Zoom.

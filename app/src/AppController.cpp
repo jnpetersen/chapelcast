@@ -38,6 +38,12 @@ AppController::AppController(QObject* parent)
       sacrament_(new SacramentSource(mediaRing_, this)),
       engine_(new OutputEngine(sacrament_, this)),
       audio_(new AudioOutput(mixer_, this)) {
+  auto monitor = std::make_shared<MonitorFeed>();
+  mixer_->setMonitor(monitor);
+  listen_ = new LocalListen(monitor, this);
+  const QSettings saved;
+  listen_->setDevice({saved.value(QStringLiteral("listen/id")).toString(), saved.value(QStringLiteral("listen/name")).toString()});
+  connect(listen_, &LocalListen::changed, this, &AppController::listenChanged);
   connect(&finder_, &NdiFinder::sourcesChanged, this, [this](const QStringList& names) {
     sources_ = names;
     emit sourcesChanged();
@@ -59,6 +65,7 @@ AppController::AppController(QObject* parent)
   statusTimer_.setInterval(1000);
   connect(&statusTimer_, &QTimer::timeout, this, [this] {
     local_->poll();
+    listen_->poll();
     if (++ticks_ % 3 == 0) refreshLocalDevices();
     emit statusChanged();
   });
@@ -82,6 +89,7 @@ AppController::~AppController() {
   }
   finder_.stop();
   engine_->stop();
+  listen_->setOn(false);
   audio_->stop();
   receiver_.stop();
   local_->stop();
@@ -507,10 +515,12 @@ bool AppController::soundOk() const {
 void AppController::refreshLocalDevices() {
   const QList<LocalDevice> cams = LocalCamera::cameras();
   const QList<LocalDevice> mics = LocalCamera::microphones();
-  if (cams == localCameras_ && mics == microphones_) return;
+  const QList<LocalDevice> outs = LocalListen::speakers();
+  if (cams == localCameras_ && mics == microphones_ && outs == speakers_) return;
   const bool camsChanged = cams != localCameras_;
   localCameras_ = cams;
   microphones_ = mics;
+  speakers_ = outs;
   if (camsChanged) {
     QStringList names;
     for (const LocalDevice& d : cams) names << d.name;
@@ -518,6 +528,28 @@ void AppController::refreshLocalDevices() {
   }
   emit sourcesChanged();
   emit currentSourceChanged();
+  emit listenChanged();
+}
+
+QVariantList AppController::speakers() const {
+  QVariantList list{QVariantMap{{"key", ""}, {"name", "Windows default"}}};
+  for (const LocalDevice& d : speakers_) list.append(QVariantMap{{"key", d.id}, {"name", d.name}});
+  return list;
+}
+
+QString AppController::currentSpeaker() const {
+  const int i = DeviceChoice::find(speakers_, listen_->device().id, listen_->device().name);
+  return i < 0 ? listen_->device().id : speakers_[i].id;
+}
+
+void AppController::chooseSpeaker(const QString& key) {
+  LocalDevice device;
+  for (const LocalDevice& d : std::as_const(speakers_))
+    if (d.id == key) device = d;
+  QSettings saved;
+  saved.setValue(QStringLiteral("listen/id"), device.id);
+  saved.setValue(QStringLiteral("listen/name"), device.name);
+  listen_->setDevice(device);
 }
 
 void AppController::chooseCamera(const QString& key) {

@@ -18,6 +18,33 @@ struct FadeTimes {
   int muteMs = 50;        // operator mute: fast but click-free
 };
 
+// The chapel sound for someone listening on this computer, played by a second sound device whose clock
+// differs a little from the first one's. Waits until some sound is in hand before (re)starting, so a
+// hiccup is one short gap instead of a crackle.
+class MonitorFeed {
+ public:
+  MonitorFeed();
+  // The mixer's audio thread.
+  void write(const float* interleaved, size_t frames) {
+    if (on_) ring_.write(interleaved, frames);
+  }
+  // Any thread.
+  void setOn(bool on) { on_ = on; }
+  bool on() const { return on_; }
+  // Forgets buffered sound. Only while nothing calls render().
+  void reset() {
+    ring_.clear();
+    primed_ = false;
+  }
+  // The listening device's thread: always fills `out`, with silence where there's no sound.
+  void render(float* out, size_t frames);
+
+ private:
+  AudioRing ring_;
+  std::atomic<bool> on_{false};  // off until someone asks
+  bool primed_ = false;
+};
+
 class ProgramMixer {
  public:
   ProgramMixer(std::shared_ptr<AudioRing> camera, std::shared_ptr<AudioRing> media, FadeTimes times = {});
@@ -25,6 +52,8 @@ class ProgramMixer {
   // Any thread.
   void setLive(LiveSource live) { live_ = static_cast<int>(live); }
   void setMuted(bool muted) { muted_ = muted; }
+  // Gets the chapel sound as it arrives: whatever is on air, and before Mute.
+  void setMonitor(std::shared_ptr<MonitorFeed> monitor) { monitor_ = std::move(monitor); }  // before the first render()
   float takePeak() { return peak_.exchange(0.0f); }
 
   // Audio thread: fills `out` with `frames` interleaved stereo frames.
@@ -37,6 +66,7 @@ class ProgramMixer {
  private:
   std::shared_ptr<AudioRing> cameraRing_;
   std::shared_ptr<AudioRing> mediaRing_;
+  std::shared_ptr<MonitorFeed> monitor_;
   FadeTimes times_;
   std::atomic<int> live_{static_cast<int>(LiveSource::StandBy)};
   std::atomic<bool> muted_{false};

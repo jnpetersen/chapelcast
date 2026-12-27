@@ -114,9 +114,22 @@ jobs:
       # Plays a tone into VB-CABLE and records it the way a USB microphone is recorded.
       - name: Try a local microphone
         shell: pwsh
+        env:
+          QT_FORCE_STDERR_LOGGING: 1
+          QT_LOGGING_RULES: qt.multimedia.audiosource.debug=true
         run: |
-          $PSNativeCommandUseErrorActionPreference = $true
-          build-x64/app/local_camera_tests.exe "CABLE Input" "CABLE Output"
+          $consent = 'SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone'
+          foreach ($k in "HKLM:\$consent", "HKCU:\$consent", "HKCU:\$consent\NonPackaged") { "$k = $((Get-ItemProperty $k -ErrorAction SilentlyContinue).Value)" }
+          build-x64/app/local_camera_tests.exe "CABLE Input" "CABLE Output" 2>&1 | ForEach-Object { "$_" } | Where-Object { $_ -notmatch 'Pull captureClient' } | Select-Object -First 80
+          if ($LASTEXITCODE -ne 0) {
+            '--- again, with microphone access allowed for desktop programs'
+            foreach ($k in "HKLM:\$consent", "HKCU:\$consent", "HKCU:\$consent\NonPackaged") {
+              New-Item $k -Force | Out-Null
+              Set-ItemProperty $k Value Allow
+            }
+            build-x64/app/local_camera_tests.exe "CABLE Input" "CABLE Output" 2>&1 | ForEach-Object { "$_" } | Where-Object { $_ -notmatch 'Pull captureClient' } | Select-Object -First 80
+          }
+          exit $LASTEXITCODE
 
       - name: Start the installed app
         shell: pwsh
