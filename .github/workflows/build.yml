@@ -139,18 +139,25 @@ jobs:
       - name: Try an NDI camera
         shell: pwsh
         run: |
-          build-x64/app/ndi_tests.exe
-          exit $LASTEXITCODE
+          # Through a pipe, because PowerShell doesn't wait for a Windows program otherwise.
+          $out = build-x64/app/ndi_tests.exe 2>&1 | ForEach-Object { "$_" }
+          $rc = $LASTEXITCODE
+          $out
+          if ($rc -ne 0 -or "$out" -notmatch 'NDI tests passed') { throw 'the NDI camera test failed' }
 
       # Closing the window must end the program, also with a camera running.
       - name: Close the app
         shell: pwsh
         run: |
-          $camera = Start-Process build-x64/app/ndi_tests.exe -ArgumentList '--source Chapel 120' -PassThru
+          $camera = Start-Process build-x64/app/ndi_tests.exe -ArgumentList '--source Chapel 120' -PassThru -RedirectStandardOutput source.txt
+          Start-Sleep 3
+          $name = (Select-String -Path source.txt -Pattern 'sending as (.+)').Matches[0].Groups[1].Value.Trim()
+          "camera: $name"
           $docs = "$([Environment]::GetFolderPath('MyDocuments'))\ChapelCast"
           New-Item $docs -ItemType Directory -Force | Out-Null
-          "{`"version`":2,`"camera`":{`"type`":`"ndi`",`"ndiName`":`"$env:COMPUTERNAME (Chapel)`"}}" | Set-Content "$docs\chapelcast-config.json"
+          "{`"version`":2,`"camera`":{`"type`":`"ndi`",`"ndiName`":`"$name`"}}" | Set-Content "$docs\chapelcast-config.json"
           $failed = $false
+          $log = { Get-Content (Get-ChildItem "$env:LOCALAPPDATA\ChapelCast" -Recurse -Filter chapelcast-*.log | Sort-Object LastWriteTime | Select-Object -Last 1).FullName }
           foreach ($round in 1..3) {
             $p = Start-Process "$env:ProgramFiles\ChapelCast\ChapelCast.exe" -PassThru
             Start-Sleep 12
@@ -177,7 +184,9 @@ jobs:
           else { 'the second copy handed over to the first' }
           $first.CloseMainWindow() | Out-Null
           if (-not $first.WaitForExit(10000)) { 'STILL RUNNING'; $failed = $true; $first | Stop-Process -Force }
-          Get-Content (Get-ChildItem "$env:LOCALAPPDATA\ChapelCast" -Recurse -Filter chapelcast-*.log | Sort-Object LastWriteTime | Select-Object -Last 1).FullName -Tail 40
+          & $log | Select-Object -Last 60
+          if (-not (& $log | Select-String 'on air: camera')) { 'the camera was never on air'; $failed = $true }
+          if (-not (& $log | Select-String 'supports PTZ')) { 'the camera was not recognised as steerable'; $failed = $true }
           $camera | Stop-Process -ErrorAction SilentlyContinue
           if ($failed) { exit 1 }
 
