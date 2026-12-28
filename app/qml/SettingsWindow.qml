@@ -51,9 +51,11 @@ DarkWindow {
         if (!visible) load()
         show(); raise(); requestActivate()
     }
+    function presentZoom() { present(); zoomLink.forceActiveFocus() }
     function load() {
         wardName.text = app.wardName
         buildingName.text = app.buildingName
+        zoomLink.text = app.zoomLink
         sacramentText.text = app.sacramentText
         standbyText.text = app.standbyText
         slideSeconds.value = app.slideSeconds
@@ -65,7 +67,7 @@ DarkWindow {
     }
     function save() {
         stash()
-        failed = !app.saveSettings({ wardName: wardName.text, buildingName: buildingName.text,
+        failed = !app.saveSettings({ wardName: wardName.text, buildingName: buildingName.text, zoomLink: zoomLink.text,
                                      sacramentText: sacramentText.text, standbyText: standbyText.text,
                                      slideSeconds: slideSeconds.value, fadeMs: fade.value, cameras: edits })
         if (!failed) close()
@@ -111,6 +113,22 @@ DarkWindow {
                     Field { id: wardName; placeholderText: "Optional" }
                     Label { text: "Building"; color: win.muted }
                     Field { id: buildingName; placeholderText: "Optional" }
+                }
+
+                Heading { text: "Zoom webinar" }
+                Small {
+                    text: "Use a Zoom webinar, scheduled as a recurring webinar with no end date (in Zoom: Recurring webinar, Recurrence: No Fixed Time). The link then stays the same every week, so you only need to save it here once."
+                }
+                Field {
+                    id: zoomLink
+                    readonly property bool valid: text.trim() === "" || app.findZoomLink(text) !== ""
+                    Accessible.name: "Zoom webinar link"
+                    placeholderText: "Paste the webinar link, for example https://zoom.us/j/…"
+                }
+                Small {
+                    text: zoomLink.valid ? "Start Zoom opens this link. To start the webinar, Zoom must be signed in as its host on this computer."
+                                         : "That isn\u2019t a Zoom link. Copy it from the webinar\u2019s page on zoom.us, or from the invitation."
+                    color: zoomLink.valid ? win.muted : "#FF8A8E"
                 }
 
                 Heading { text: "Chapel camera" }
@@ -231,7 +249,7 @@ DarkWindow {
             spacing: 8
             Label { text: win.failed ? "The settings could not be saved." : ""; color: "#E5484D"; Layout.fillWidth: true }
             ActionButton { text: "Cancel"; onClicked: win.close() }
-            ActionButton { text: "Save"; primary: true; enabled: app.configError === ""; onClicked: win.save() }
+            ActionButton { text: "Save"; primary: true; enabled: app.configError === "" && zoomLink.valid; onClicked: win.save() }
         }
     }
 }

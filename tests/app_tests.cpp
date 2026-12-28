@@ -69,6 +69,20 @@ static void testVersion1File() {
   CHECK(v.chosen == QStringList({"x"}) && v.library[0].title == "x");
 }
 
+static void testZoomLink() {
+  const auto f = &AppConfig::findZoomLink;
+  CHECK(f(" https://zoom.us/j/123456789?pwd=aBc.1 ") == "https://zoom.us/j/123456789?pwd=aBc.1");
+  CHECK(f("https://us02web.zoom.us/s/123456789") == "https://us02web.zoom.us/s/123456789");
+  CHECK(f("Hi,\nJoin from a PC: (https://us06web.zoom.us/j/99?pwd=x).\nOr phone: +1 555") == "https://us06web.zoom.us/j/99?pwd=x");
+  for (const char* bad : {"", "123 456 789", "http://zoom.us/j/1", "https://zoom.us.example.com/j/1", "https://evilzoom.us/j/1",
+                          "https://example.com/https/zoom.us/j/1", "https://zoom.us/profile", "file:///c:/x.exe"})
+    CHECK(f(QLatin1String(bad)).isEmpty());
+  AppConfig c;
+  c.zoomLink = "https://zoom.us/j/1";
+  CHECK(AppConfig::parse(c.toBytes()).zoomLink == c.zoomLink);
+  CHECK(AppConfig::parse(R"({"ward":{"zoomLink":"file:///c:/x.exe"}})").zoomLink.isEmpty());
+}
+
 static void testPresetsPerCamera() {
   // Settings from before 0.4: one list for every camera. It goes to the camera in use, and only to that one.
   AppConfig c = AppConfig::parse(R"({"camera":{"ndiName":"HOME","presets":[{"label":"Organ","number":31}]},"library":[]})");
@@ -282,6 +296,7 @@ int main(int argc, char** argv) {
   QGuiApplication app(argc, argv);
   testConfigRoundTrip();
   testVersion1File();
+  testZoomLink();
   testPresetsPerCamera();
   testLibraryRules();
   testImport();

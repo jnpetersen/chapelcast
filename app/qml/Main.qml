@@ -152,6 +152,22 @@ DarkWindow {
                 text: "Update available"
                 onClicked: updateWindow.present()
             }
+            SmallButton {
+                id: zoomButton
+                readonly property bool opening: zoomWait.running
+                enabled: !app.zoomConnected && !opening
+                opacity: enabled ? 1 : 0.6
+                text: app.zoomConnected ? "Zoom is on" : opening ? "Opening Zoom…" : "Start Zoom"
+                ToolTip.visible: hovered
+                ToolTip.delay: 600
+                ToolTip.text: app.zoomLink !== "" ? "Opens your ward’s webinar in Zoom" : "Save your ward’s webinar link first"
+                onClicked: {
+                    if (app.zoomLink === "") settingsWindow.presentZoom()
+                    else if (app.startZoom()) zoomWait.start()
+                    else settingsWindow.presentZoom()
+                }
+                Timer { id: zoomWait; interval: 10000 }   // no second webinar window from an impatient click
+            }
             SmallButton { id: sacramentButton; text: "Sacrament screen…"; onClicked: sacramentPanel.openPanel() }
             SmallButton { text: "Settings"; onClicked: settingsWindow.present() }
             SmallButton { text: "Setup"; onClicked: setupWindow.present() }
@@ -160,7 +176,7 @@ DarkWindow {
         // Covers the name area only, so the buttons stay usable.
         Rectangle {
             anchors { left: parent.left; top: parent.top; bottom: parent.bottom }
-            width: topBarRow.x + (updateButton.visible ? updateButton.x : sacramentButton.x) - 12
+            width: topBarRow.x + (updateButton.visible ? updateButton.x : zoomButton.x) - 12
             visible: win.banner !== null
             color: win.banner && win.banner.level === "bad" ? win.live : win.warn
             Label {

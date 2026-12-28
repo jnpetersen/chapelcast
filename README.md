@@ -24,6 +24,7 @@ Choose the file named **ChapelCast-Setup-….exe** from the newest version. Wind
   capture card.
 - **Preset buttons** for NDI cameras that can move. Each camera keeps its own button names, so one laptop can serve
   several buildings.
+- **Start Zoom** opens your ward's webinar with one click.
 - **If the camera drops out,** Zoom shows "We'll be right back" and the picture returns by itself.
 - **Listen from another room** on your own speakers or headphones, without changing what Zoom hears.
 - **No account and no server.** Your settings, pictures and videos stay on your computer.
@@ -45,7 +46,10 @@ Use a picture, several pictures in turn, or a video. Or make a screen in the app
      VB-Audio.
    - The [NDI Runtime](https://ndi.video/tools/) is needed only for NDI network cameras.
 3. **Choose your camera.**
-4. **In Zoom,** choose the camera **ChapelCast Camera** and the microphone **CABLE Output**. Keep your real speakers or
+4. **Save your Zoom link** in **Settings → Zoom webinar**. Use a webinar scheduled as a **recurring webinar with no end
+   date** (**No Fixed Time** in Zoom), so the link stays the same every week. **Start Zoom** then opens it. Zoom must be
+   signed in as the webinar's host.
+5. **In Zoom,** choose the camera **ChapelCast Camera** and the microphone **CABLE Output**. Keep your real speakers or
    headphones as the speaker, and turn on **Original sound for musicians**.
 
 Try it in a private Zoom meeting before Sunday. The [test checklist](docs/testing.md) covers what to look at.

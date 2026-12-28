@@ -28,6 +28,7 @@ If you used a test build with `install.bat`, run its `uninstall.bat` as administ
 | 1 | Open **Setup** | Three green ticks. No banner on the main screen once the camera is chosen. |
 | 2 | Close and reopen ChapelCast | The camera connects by itself. After closing, Task Manager shows no ChapelCast. Opening it twice shows the one already open. |
 | 3 | **Settings:** change preset names and numbers (31–39, for example), Save | The buttons change at once. At another building, that camera has its own names. If the buttons are missing, tick **Always show** in Settings. |
+| 3a | Paste the webinar link in **Settings → Zoom webinar**, Save, press **Start Zoom** | Zoom opens the webinar **as host** (not as an attendee). The button says **Zoom is on** once Zoom uses ChapelCast Camera. |
 | 4 | Press each preset | The camera moves. If every shot is one off, tick **This camera counts presets from 0**. |
 | 5 | **Sacrament screen… → Add pictures or a video**, choose a photo | It appears, already selected. |
 | 6 | Click several pictures, **Use this**, press **Sacrament** | They show in the numbered order, 20 s each. No camera sound. |

@@ -7,6 +7,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLoggingCategory>
+#include <QRegularExpression>
 #include <QSaveFile>
 #include <QSet>
 #include <QStandardPaths>
@@ -55,7 +56,7 @@ QJsonObject toJson(const AppConfig& c) {
   }
   return QJsonObject{
       {"version", 2},
-      {"ward", QJsonObject{{"name", c.wardName}, {"building", c.buildingName}}},
+      {"ward", QJsonObject{{"name", c.wardName}, {"building", c.buildingName}, {"zoomLink", c.zoomLink}}},
       {"screen",
        QJsonObject{{"sacramentText", c.sacramentText},
                    {"standbyText", c.standbyText},
@@ -114,6 +115,7 @@ AppConfig fromJson(const QJsonObject& o) {
   const QJsonObject ward = o.value("ward").toObject();
   c.wardName = ward.value("name").toString();
   c.buildingName = ward.value("building").toString();
+  c.zoomLink = AppConfig::findZoomLink(ward.value("zoomLink").toString());
 
   const QJsonObject camera = o.value("camera").toObject();
   c.cameraNdiName = camera.value("ndiName").toString();
@@ -168,6 +170,16 @@ QString AppConfig::mediaFolder() { return QDir(folder()).filePath(QStringLiteral
 QString AppConfig::designsFolder() { return QDir(mediaFolder()).filePath(QStringLiteral("Designs")); }
 QString AppConfig::filePath() { return QDir(folder()).filePath(QStringLiteral("chapelcast-config.json")); }
 QString AppConfig::newId() { return QUuid::createUuid().toString(QUuid::Id128).left(12); }
+
+QString AppConfig::findZoomLink(const QString& text) {
+  // Only Zoom's own addresses, and only pages that open a webinar or meeting.
+  static const QRegularExpression link(
+      QStringLiteral("https://(?:[a-z0-9-]+\\.)*(?:zoom\\.us|zoom\\.com|zoomgov\\.com)/(?:j|s|w|my)/[^\\s<>\"']+"),
+      QRegularExpression::CaseInsensitiveOption);
+  QString found = link.match(text).captured();
+  while (found.endsWith(QLatin1Char('.')) || found.endsWith(QLatin1Char(',')) || found.endsWith(QLatin1Char(')'))) found.chop(1);
+  return found;
+}
 
 bool AppConfig::isPictureFile(const QString& name) {
   static const QSet<QString> ext = {"jpg", "jpeg", "png", "bmp", "gif", "webp"};

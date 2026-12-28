@@ -209,6 +209,7 @@ bool AppController::saveSettings(const QVariantMap& v) {
   AppConfig c = config_;
   c.wardName = v.value(QStringLiteral("wardName"), c.wardName).toString().trimmed();
   c.buildingName = v.value(QStringLiteral("buildingName"), c.buildingName).toString().trimmed();
+  if (v.contains(QStringLiteral("zoomLink"))) c.zoomLink = AppConfig::findZoomLink(v.value(QStringLiteral("zoomLink")).toString());
   c.sacramentText = v.value(QStringLiteral("sacramentText"), c.sacramentText).toString().trimmed();
   c.standbyText = v.value(QStringLiteral("standbyText"), c.standbyText).toString().trimmed();
   c.slideSeconds = qBound(3, v.value(QStringLiteral("slideSeconds"), c.slideSeconds).toInt(), 600);
@@ -729,6 +730,14 @@ QString AppController::logFolder() const {
 QString AppController::version() const { return QCoreApplication::applicationVersion(); }
 
 void AppController::openMediaFolder() { QDesktopServices::openUrl(QUrl::fromLocalFile(AppConfig::mediaFolder())); }
+bool AppController::startZoom() {
+  if (config_.zoomLink.isEmpty()) return false;
+  // Through the browser, which hands it to Zoom: the way Zoom supports. The link may hold the passcode,
+  // so it stays out of the log.
+  const bool ok = QDesktopServices::openUrl(QUrl(config_.zoomLink));
+  qCInfo(lcApp) << "operator: Start Zoom" << (ok ? "- opened the link" : "- the link could not be opened");
+  return ok;
+}
 void AppController::openLogFolder() { QDesktopServices::openUrl(QUrl::fromLocalFile(logFolder())); }
 
 void AppController::restartAudio() {

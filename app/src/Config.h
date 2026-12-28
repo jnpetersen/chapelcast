@@ -42,6 +42,7 @@ struct AppConfig {
 
   QString wardName;
   QString buildingName;
+  QString zoomLink;  // the ward's webinar; empty = not set. May contain the passcode: never log it.
 
   QString sacramentText = QStringLiteral("Sacrament in Progress");
   QString standbyText = QStringLiteral("We\u2019ll be right back");
@@ -90,6 +91,9 @@ struct AppConfig {
 
   // Keeps only ids that exist, and either one video or pictures.
   QStringList validChoice(const QStringList& ids) const;
+
+  // Finds the Zoom link in what someone pasted (the link itself or a whole invitation); "" if there is none.
+  static QString findZoomLink(const QString& text);
 
   static bool isPictureFile(const QString& name);
   static bool isVideoFile(const QString& name);

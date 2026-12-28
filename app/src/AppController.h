@@ -38,6 +38,7 @@ class AppController : public QObject {
   // Settings (one file on this computer)
   Q_PROPERTY(QString wardName READ wardName NOTIFY configChanged)
   Q_PROPERTY(QString buildingName READ buildingName NOTIFY configChanged)
+  Q_PROPERTY(QString zoomLink READ zoomLink NOTIFY configChanged)
   // The preset buttons of the camera in use: [{label, number}], empty if it can't be steered.
   Q_PROPERTY(QVariantList presets READ presets NOTIFY presetsChanged)
   Q_PROPERTY(QString presetCamera READ presetCamera NOTIFY presetsChanged)  // NDI name, "" for a local camera
@@ -104,6 +105,7 @@ class AppController : public QObject {
 
   QString wardName() const { return config_.wardName; }
   QString buildingName() const { return config_.buildingName; }
+  QString zoomLink() const { return config_.zoomLink; }
   QVariantList presets() const;
   QString presetCamera() const;
   QString sacramentText() const { return config_.sacramentText; }
@@ -163,6 +165,8 @@ class AppController : public QObject {
   Q_INVOKABLE void toggleMute() { setMuted(!muted_); }
   Q_INVOKABLE void setListening(bool on) { listen_->setOn(on); }
   Q_INVOKABLE void chooseSpeaker(const QString& key);
+  Q_INVOKABLE bool startZoom();  // opens the ward's webinar in Zoom
+  Q_INVOKABLE QString findZoomLink(const QString& text) const { return AppConfig::findZoomLink(text); }
   Q_INVOKABLE bool recallPreset(int index);  // index into presets
   Q_INVOKABLE int presetSendNumber(int index) const;
 
@@ -182,7 +186,7 @@ class AppController : public QObject {
   Q_INVOKABLE QUrl fileUrl(const QString& path) const { return QUrl::fromLocalFile(path); }
   Q_INVOKABLE bool canOpenPicture(const QString& path) const;
 
-  // Settings window: {wardName, buildingName, sacramentText, standbyText, slideSeconds, fadeMs,
+  // Settings window: {wardName, buildingName, zoomLink, sacramentText, standbyText, slideSeconds, fadeMs,
   //   cameras: {<NDI name>: {presets: [{label, number}], fromZero, always}}}
   Q_INVOKABLE bool saveSettings(const QVariantMap& values);
   Q_INVOKABLE QVariantMap cameraSetup(const QString& ndiName) const;  // same shape as in `cameras`, plus canMove
